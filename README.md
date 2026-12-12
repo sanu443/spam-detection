@@ -18,7 +18,7 @@ You need [uv](https://docs.astral.sh/uv/). It installs Python 3.12 and the CUDA 
 
 ```powershell
 uv sync                    # creates .venv with every dependency (CUDA 12.8 PyTorch wheel)
-uv run pytest -q           # 48 tests: CPU only, offline, about 20 s
+uv run pytest -q           # 52 tests: CPU only, offline, about 20 s
 ```
 
 Training uses the GPU when PyTorch sees one and the CPU otherwise. Set `device` in a config, or pass
@@ -35,8 +35,9 @@ uv run spamdet download    # writes data/SMSSpamCollection
 
 The Kaggle copy ([`spam.csv`](https://www.kaggle.com/datasets/uciml/sms-spam-collection-dataset)) also works:
 download it with `kaggle datasets download uciml/sms-spam-collection-dataset` and set `dataset_path` to the
-CSV. Before splitting, exact duplicate messages are removed (403 of them), keeping the first copy, so the
-same text can't appear in both train and test. The split is 70/10/20 train/validation/test, stratified by
+CSV. Before splitting, duplicate messages are removed, keeping the first copy. Two messages count as
+duplicates when they match ignoring case and extra whitespace; 415 messages are removed this way. So
+the same text can't appear in both train and test. The split is 70/10/20 train/validation/test, stratified by
 label, with a fixed split seed, and every model and seed uses the same split.
 
 ## Reproducing the results
@@ -63,10 +64,14 @@ Each run folder holds:
   curves, confusion matrices, F1 against obfuscation strength, and dataset statistics. Every file names the
   run ID it came from, and `manifest.json` lists them.
 
-**Expected outputs** of the full config: about 1.5 minutes on a GTX 1650 Ti. Naive Bayes reaches about 0.98
-accuracy and 0.92 spam F1. The CNN-LSTMs reach about 0.97 accuracy and 0.88–0.91 F1, and they vary from seed
+**Expected outputs** of the full config: about 2 minutes on a GTX 1650 Ti. Naive Bayes reaches about 0.98
+accuracy and 0.93 spam F1. The CNN-LSTMs reach 0.96–0.98 accuracy and 0.87–0.93 F1, and they vary from seed
 to seed. Naive Bayes trains in under a second; the CNN-LSTMs take about 5 s. The exact numbers are in the
-committed record.
+full run's record once it's committed (see below).
+
+**Timing.** Training time is the wall time of `fit`. Inference time is one `predict_proba` call over the whole
+test split, after a warm-up call, divided by the number of messages. The CNN-LSTMs run on the GPU when
+there is one; Naive Bayes always runs on the CPU.
 
 **Determinism.** Seeds are set for Python, NumPy and PyTorch. cuDNN runs in deterministic mode, and the BPE
 merges are learned with a deterministic tie-break. A re-run on the CPU gives identical metrics; the tests
@@ -94,7 +99,7 @@ uv run python scripts/check_notebook.py smoke
 ## Dashboard (live demo)
 
 ```powershell
-uv run spamdet dashboard     # http://localhost:8501, uses the newest run in results/
+uv run spamdet dashboard     # http://localhost:8501, uses the newest full run in results/
 ```
 
 The dashboard has two pages:
@@ -103,10 +108,10 @@ The dashboard has two pages:
   see each model's spam probability side by side. You can then:
   - turn on **Obfuscate** to perturb the message at a chosen strength and see how the scores change;
   - see how each model tokenizes the message, with out-of-vocabulary words and unknown characters in red.
-- **Results.** The comparison, timing, robustness and hyperparameter tables and every figure of the newest
-  run.
+- **Results.** The comparison, timing, robustness and hyperparameter tables and every figure of the same run.
 
-The dashboard needs trained models. If there aren't any, it says which command to run.
+Both pages use the newest `full-*` run, or the newest run of any config if there is no full run yet. The
+dashboard needs that run's trained models. If they're missing or fail to load, it says which command to run.
 
 ## Software design
 

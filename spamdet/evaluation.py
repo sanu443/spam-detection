@@ -50,7 +50,7 @@ def evaluate(labels, probs, texts: list[str], misclassified_limit: int | None = 
         precision, recall = _downsample(precision, recall)
         curves = {"roc": {"fpr": fpr, "tpr": tpr}, "pr": {"precision": precision, "recall": recall}}
     wrong = np.flatnonzero(preds != labels)
-    wrong = wrong[np.argsort(-np.abs(probs[wrong] - 0.5), kind="stable")][:misclassified_limit]
+    wrong = wrong[np.argsort(-np.abs(probs[wrong] - THRESHOLD), kind="stable")][:misclassified_limit]
     return {
         "metrics": metrics,
         "curves": curves,

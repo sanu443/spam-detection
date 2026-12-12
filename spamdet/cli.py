@@ -1,11 +1,15 @@
-"""Command line: ``spamdet download | run CONFIG | report RESULTS``. Thin: parses arguments, calls the package."""
+"""Command line: ``spamdet download | run CONFIG | report RESULTS | dashboard``. Thin: parses arguments, calls the package."""
 from __future__ import annotations
 
 import argparse
 import sys
+from pathlib import Path
 
 from .config import ConfigError, load_config, select_variants
 from .data import DatasetError
+
+# The Streamlit script sits outside the package (see its docstring); found relative to this file.
+DASHBOARD_SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "dashboard_app.py"
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -51,10 +55,8 @@ def main(argv: list[str] | None = None) -> int:
             _report(args.results, args.out)
         elif args.command == "dashboard":
             import subprocess
-            from pathlib import Path
 
-            app = Path(__file__).with_name("app.py")
-            return subprocess.call([sys.executable, "-m", "streamlit", "run", str(app), "--server.port",
+            return subprocess.call([sys.executable, "-m", "streamlit", "run", str(DASHBOARD_SCRIPT), "--server.port",
                                     str(args.port), "--", "--results", args.results])
     except (ConfigError, DatasetError, FileNotFoundError) as e:
         print(f"error: {e}", file=sys.stderr)

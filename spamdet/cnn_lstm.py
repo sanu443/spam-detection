@@ -58,7 +58,7 @@ class CnnLstmClassifier(Classifier):
     def _tensor(self, texts):
         return torch.from_numpy(self.tokenizer.encode(list(texts)))
 
-    def fit(self, train, val):
+    def fit(self, train, val, log=None):
         p = self.params
         torch.manual_seed(self.seed)
         self.tokenizer.fit(train.texts)
@@ -96,6 +96,10 @@ class CnnLstmClassifier(Classifier):
                 "train_accuracy": round(correct / len(train), 6), "val_loss": round(val_loss, 6),
                 "val_accuracy": val_metrics["accuracy"], "val_f1": val_metrics["f1"],
             })
+            if log:
+                h = self.history[-1]
+                log(f"    epoch {epoch:>2}: train loss {h['train_loss']:.4f}, val loss {h['val_loss']:.4f}, "
+                    f"val acc {h['val_accuracy']:.4f}, val F1 {h['val_f1']:.4f}")
             if val_loss < best_loss - 1e-6:
                 best_loss, best_state, waited = val_loss, copy.deepcopy(self.net.state_dict()), 0
             else:

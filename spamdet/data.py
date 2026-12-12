@@ -4,8 +4,8 @@ Accepted files:
 - UCI ``SMSSpamCollection``: one message per line, ``ham<TAB>text`` or ``spam<TAB>text``, no header.
 - Kaggle ``spam.csv``: columns ``v1`` (label) and ``v2`` (text), latin-1 encoded.
 
-Duplicate policy: messages are compared after stripping surrounding whitespace; only the first copy is
-kept, before splitting, so an identical text can never sit in both train and test.
+Duplicate policy: messages are compared case-insensitively with runs of whitespace collapsed; only the
+first copy is kept, before splitting, so the same text can never sit in both train and test.
 """
 from __future__ import annotations
 
@@ -111,7 +111,7 @@ def _parse_kaggle_csv(text: str, path: Path) -> list[tuple[str, str]]:
 def deduplicate(dataset: SmsDataset) -> tuple[SmsDataset, int]:
     seen, keep = set(), []
     for i, text in enumerate(dataset.texts):
-        key = text.strip()
+        key = " ".join(text.lower().split())
         if key not in seen:
             seen.add(key)
             keep.append(i)

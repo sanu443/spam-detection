@@ -90,10 +90,12 @@ def _run_one(variant, seed, device, splits, attacked, config, run_dir: Path, log
     if variant.get("augment"):
         train = _augmented(train, variant["augment"], config["obfuscation"]["types"], seed)
     start = time.perf_counter()
-    model.fit(train, splits.val)
+    model.fit(train, splits.val, log=log)
     train_time = time.perf_counter() - start
 
-    # Inference is timed the same way for every model: one predict_proba call over the whole test split.
+    # Inference is timed the same way for every model: after one warm-up call (CUDA kernels, lazy setup),
+    # one predict_proba call over the whole test split, divided by its size.
+    model.predict_proba(splits.test.texts[:8])
     start = time.perf_counter()
     probs = model.predict_proba(splits.test.texts)
     infer_ms = (time.perf_counter() - start) * 1000 / len(splits.test)

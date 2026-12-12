@@ -12,6 +12,7 @@ from typing import Callable
 
 import streamlit as st
 
+from .evaluation import THRESHOLD
 from .obfuscation import TYPES, obfuscate
 
 RUN_COMMAND = "uv run spamdet run configs/full.toml --report"
@@ -37,12 +38,13 @@ class Services:
 
 
 def default_services(results_dir: str | Path = "results") -> Services:
-    """Load the newest run under ``results_dir``; models (first seed of each variant) are cached per run."""
-    from .reporting import find_records, load_record
+    """Load the newest full run under ``results_dir`` (else the newest run of any config); the models (first
+    seed of each variant) are cached per run."""
+    from .reporting import latest_record_path, load_record
 
     def latest_path() -> str | None:
-        found = find_records(results_dir)
-        return str(found[-1]) if found else None
+        found = latest_record_path(results_dir)
+        return str(found) if found else None
 
     @st.cache_resource(show_spinner="Loading models…")
     def models_for(path: str) -> dict:
@@ -82,6 +84,18 @@ def render(services: Services) -> None:
         results_page(services)
 
 
+FAILED = object()
+
+
+def _load(get, what: str):
+    """Call a loader; on failure show the reason and the fix instead of a stack trace, and return FAILED."""
+    try:
+        return get()
+    except Exception as e:  # noqa: BLE001 - anything here would otherwise be a stack trace in the demo
+        st.error(f"Couldn't load {what}: {e}. Re-create them with `{RUN_COMMAND}`.")
+        return FAILED
+
+
 # ---------------------------------------------------------------- Try a message
 
 def _apply_preset():
@@ -91,7 +105,7 @@ def _apply_preset():
 
 
 def _verdict(p: float) -> str:
-    return "**SPAM**" if p >= 0.5 else "ham"
+    return "**SPAM**" if p >= THRESHOLD else "ham"
 
 
 def _show_scores(models: dict, text: str, baseline: dict | None = None, suffix: str = "") -> dict:
@@ -120,7 +134,9 @@ def _show_tokens(models: dict, text: str) -> None:
 
 def try_page(services: Services) -> None:
     st.header("Try a message")
-    models = services.models()
+    models = _load(services.models, "the trained models")
+    if models is FAILED:
+        return
     if not models:
         st.warning(MISSING_MODELS)
         return
@@ -164,7 +180,9 @@ def results_page(services: Services) -> None:
     from . import reporting
 
     st.header("Results")
-    record = services.record()
+    record = _load(services.record, "the results record")
+    if record is FAILED:
+        return
     if not record:
         st.warning(MISSING_RESULTS)
         return

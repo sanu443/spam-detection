@@ -49,3 +49,20 @@ def test_comparison_table_shows_mean_and_std_per_variant(fixture_record, report)
 def test_a_results_folder_resolves_to_its_latest_run(fixture_record):
     results_dir = Path(fixture_record["path"]).parents[1]
     assert load_record(results_dir)["run_id"] == fixture_record["run_id"]
+
+
+def test_latest_record_path_prefers_the_newest_full_run(tmp_path):
+    import os
+    import time
+
+    from spamdet.reporting import latest_record_path
+
+    assert latest_record_path(tmp_path) is None
+    for i, run in enumerate(["full-1", "full-2", "smoke-3"]):
+        (tmp_path / run).mkdir()
+        path = tmp_path / run / "results.json"
+        path.write_text("{}", encoding="utf-8")
+        os.utime(path, (time.time() + i, time.time() + i))
+    assert latest_record_path(tmp_path).parent.name == "full-2"
+    assert latest_record_path(tmp_path, prefer=None).parent.name == "smoke-3"
+    assert latest_record_path(tmp_path, prefer="sweep").parent.name == "smoke-3"  # no sweep run: newest of any

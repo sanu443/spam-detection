@@ -16,12 +16,12 @@ Humans start at `README.md`; agents start here. The spec and tickets are in
 
 ```powershell
 uv sync                                         # Python 3.12 + CUDA PyTorch (cu128), dev tools
-uv run pytest -q                                # ~48 tests, CPU only, offline, ~20 s
+uv run pytest -q                                # ~52 tests, CPU only, offline, ~20 s
 uv run spamdet download                         # data/SMSSpamCollection (not committed)
 uv run spamdet run configs/smoke.toml           # pipeline check, ~1 min
-uv run spamdet run configs/full.toml --report   # the report's numbers, ~1.5 min on the GTX 1650 Ti
+uv run spamdet run configs/full.toml --report   # the report's numbers, ~2 min on the GTX 1650 Ti
 uv run spamdet report results/<run>             # tables + figures for an existing run
-uv run spamdet dashboard                        # Streamlit on :8501, newest run in results/
+uv run spamdet dashboard                        # Streamlit on :8501, newest full run in results/
 uv run python scripts/check_notebook.py smoke   # run the notebook top to bottom
 ```
 
@@ -29,12 +29,12 @@ uv run python scripts/check_notebook.py smoke   # run the notebook top to bottom
 
 `cli` / notebook / `dashboard` → `runner.run_experiment(config, dataset)`. The runner does these steps:
 
-1. Split the data with `data.split_dataset`: deduplicate, then a stratified split with the fixed
-   `split_seed`.
+1. Split the data with `data.split_dataset`: deduplicate (case-insensitive, whitespace collapsed), then a
+   stratified split with the fixed `split_seed`.
 2. Obfuscate the test set once per strength with `obfuscation.obfuscate_all`.
 3. For each variant and seed:
-   1. `environment.set_seed`, then `classifiers.build_classifier`, then `fit`.
-   2. Time `predict_proba` over the test split.
+   1. `environment.set_seed`, then `classifiers.build_classifier`, then `fit` (per-epoch lines go to `log`).
+   2. After a warm-up call, time one `predict_proba` over the test split.
    3. Score it with `evaluation.evaluate` and save the model under `models/<variant>/seed<N>/`.
 4. Aggregate the seeds with `evaluation.aggregate` into mean ± std.
 5. Write `<output_dir>/<run_id>/results.json`.
@@ -53,27 +53,27 @@ Obfuscation also has direct tests, for its seeding and its examples.
 
 | File | What it does |
 |---|---|
-| `spamdet/config.py` | `load_config(path, **overrides)` → resolved dict with defaults (`DEFAULTS`). Unknown keys fail. `select_variants` for `--variant` |
+| `spamdet/config.py` | `load_config(path, **overrides)` → resolved dict with defaults (`DEFAULTS`). Unknown top-level keys fail; keys inside a variant are not checked. Variant-level defaults live with their owner: `CnnLstmClassifier.DEFAULTS`, `NaiveBayesClassifier.DEFAULTS`, `WordTokenizer`/`BpeTokenizer.DEFAULTS`. `select_variants` for `--variant` |
 | `spamdet/data.py` | `load_dataset` (UCI TSV or Kaggle `spam.csv`; `DatasetError` names the download command), `deduplicate`, `split_dataset`, `dataset_stats`, `download_dataset` (UCI zip) |
-| `spamdet/classifiers.py` | `Classifier` interface (`fit(train, val)`, `predict_proba(texts)`, `tokens(text)`, `save`, `describe`), `NaiveBayesClassifier` (TF-IDF + MultinomialNB), `build_classifier`, `load_classifier`. Imports torch only when a CNN-LSTM is needed |
+| `spamdet/classifiers.py` | `Classifier` interface (`fit(train, val, log)`, `predict_proba(texts)`, `tokens(text)`, `save`, `describe`), `NaiveBayesClassifier` (TF-IDF + MultinomialNB), `build_classifier`, `load_classifier`. Imports torch only when a CNN-LSTM is needed |
 | `spamdet/cnn_lstm.py` | `CnnLstmNet` (Embedding → Conv1D → MaxPool → LSTM → Dropout → Linear) and `CnnLstmClassifier`: class-weighted BCE, Adam, early stopping on val loss keeping the best weights, per-epoch `history`. Saves `model.pt` + `tokenizer.json` |
 | `spamdet/tokenizers.py` | `WordTokenizer` and `BpeTokenizer` (`fit`, `encode` → pre-padded ids, `split` → (token, known), `to_dict`). `train_bpe_merges` learns BPE merges deterministically. HF's `BpeTrainer` breaks ties randomly, so it's not used |
 | `spamdet/obfuscation.py` | `obfuscate(text, types, strength, seed)`, a pure function (types: swap, leet, separator, drop_vowels, homoglyph). `obfuscate_all` for a list |
 | `spamdet/evaluation.py` | `threshold_metrics`, `evaluate` (metrics, AUCs, curves, confusion matrix, misclassified), `aggregate` (mean ± sample std over seeds) |
 | `spamdet/environment.py` | `set_seed` (all RNGs + deterministic cuDNN), `resolve_device`, `environment_info` |
-| `spamdet/runner.py` | `run_experiment`, the main seam. Also obfuscation-augmented training (a variant's `augment = {strength, copies}`) |
-| `spamdet/reporting.py` | `load_record` / `find_records` (newest by file time); table functions (`TABLES`) and figure functions (`FIGURES`), reused by the notebook and dashboard; `write_report` writes `report/{tables,figures}` + `manifest.json` |
-| `spamdet/dashboard.py` | `Services` (injected `models()` / `record()`), `default_services(results_dir)` (cached, loads first-seed models on CPU), `render`, the two pages, presets |
-| `spamdet/app.py` | Streamlit entry script (`render(default_services(--results))`) |
-| `spamdet/cli.py` | `spamdet download / run / report / dashboard` |
+| `spamdet/runner.py` | `run_experiment`, the main seam. Also obfuscation-augmented training (a variant's `augment = {strength, copies, types}`; `types` defaults to `obfuscation.types`) |
+| `spamdet/reporting.py` | `find_records` (all runs, oldest first by file time), `latest_record_path` (newest `full-*` run, else newest), `load_record` (a results folder → its newest run); table functions (`TABLES`) and figure functions (`FIGURES`), reused by the notebook and dashboard; `write_report` writes `report/{tables,figures}` + `manifest.json` |
+| `spamdet/dashboard.py` | `Services` (injected `models()` / `record()`), `default_services(results_dir)` (newest full run, cached, first-seed models on CPU), `render`, the two pages, presets. Load failures show `st.error`, not a trace |
+| `scripts/dashboard_app.py` | Streamlit entry script (`render(default_services(--results or $SPAMDET_RESULTS))`). Outside the package on purpose: Streamlit puts the script's folder on `sys.path`, where `spamdet/tokenizers.py` would shadow HF `tokenizers` |
+| `spamdet/cli.py` | `spamdet download / run / report / dashboard`; `DASHBOARD_SCRIPT` |
 | `configs/smoke.toml`, `full.toml`, `sweep.toml` | Smoke check; the report's run (6 variants, 3 seeds, 6 strengths); CNN-LSTM size sweep |
 | `notebooks/reproduce.ipynb` | Reproduction notebook (Colab or local): setup, dataset, `MODE` load/smoke/full, report, error analysis |
 | `scripts/check_notebook.py` | Executes the notebook with `MODE` forced, without saving outputs |
 | `tests/conftest.py` | `sample_dataset`, `smoke_config` (sample data, temp output, CPU), session `fixture_record` |
 | `tests/test_experiment.py`, `test_cnn_lstm.py`, `test_evaluation.py`, `test_obfuscation.py` | Through `run_experiment`: record shape, determinism, splits, save/load, dataset errors, CNN-LSTM/BPE, metrics depth, robustness |
 | `tests/test_reporting.py` | `write_report` on the fixture record: every file, run ID in each |
-| `tests/test_dashboard.py` | `AppTest` with `FakeClassifier`: scores, presets, obfuscate, tokens, Results page, friendly messages, real models via `default_services` |
-| `tests/data/sample_sms.tsv` | 75 hand-written, separable messages (1 duplicate on purpose) |
+| `tests/test_dashboard.py` | `AppTest` with `FakeClassifier`: scores, presets, obfuscate, tokens, Results page, friendly messages and load errors; real models via `default_services` and via the real entry script |
+| `tests/data/sample_sms.tsv` | 76 hand-written, separable rows: 75 unique messages plus 1 duplicate on purpose |
 | `docs/` | Course PDFs, local only (git-ignored: the repo is public and the assignment list names other students): `Proiecte_DL.pdf` (brief 4.6), `teme-IS-2026-2027.pdf` (assignment) |
 | `data/`, `results/` | Created at runtime. `data/` and `results/*/models/` are git-ignored. Smoke runs are ignored too |
 

@@ -113,3 +113,26 @@ def test_default_services_load_the_latest_runs_real_models(fixture_record):
     at = AppTest.from_function(app, kwargs={"services": services}, default_timeout=60).run()
     assert not at.exception
     assert set(scores(at)) == set(fixture_record["variants"])
+
+
+def test_the_real_entry_script_runs_on_a_saved_run(fixture_record, monkeypatch):
+    # Runs the file `spamdet dashboard` starts, so script-path problems (e.g. a package module shadowing a
+    # library once the script's folder is on sys.path) show up here and not in front of the professor.
+    from pathlib import Path
+
+    from spamdet.cli import DASHBOARD_SCRIPT
+
+    monkeypatch.setenv("SPAMDET_RESULTS", str(Path(fixture_record["path"]).parents[1]))
+    at = AppTest.from_file(str(DASHBOARD_SCRIPT), default_timeout=60).run()
+    assert not at.exception
+    assert set(scores(at)) == set(fixture_record["variants"])
+
+
+def test_a_model_that_fails_to_load_shows_an_error_not_a_stack_trace():
+    def broken():
+        raise OSError("model.pt is truncated")
+
+    at = AppTest.from_function(app, kwargs={"services": Services(models=broken, record=lambda: None)},
+                               default_timeout=60).run()
+    assert not at.exception
+    assert "model.pt is truncated" in at.error[0].value

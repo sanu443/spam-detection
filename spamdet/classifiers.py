@@ -3,7 +3,7 @@
 Every model, deep or classic, is used the same way, and callers only ever pass lists of strings:
 
     model = build_classifier(variant, seed=0, device="cpu")
-    model.fit(train, val)              # SmsDataset splits
+    model.fit(train, val, log=print)   # SmsDataset splits; log gets progress lines (per epoch for deep models)
     probs = model.predict_proba(texts) # numpy array of P(spam)
     model.save(folder); load_classifier(folder)
 
@@ -34,7 +34,7 @@ class Classifier(ABC):
         self.history: list[dict] = []  # per-epoch metrics; empty for models trained in one step
 
     @abstractmethod
-    def fit(self, train: SmsDataset, val: SmsDataset) -> None: ...
+    def fit(self, train: SmsDataset, val: SmsDataset, log=None) -> None: ...
 
     @abstractmethod
     def predict_proba(self, texts: list[str]) -> np.ndarray:
@@ -75,7 +75,7 @@ class NaiveBayesClassifier(Classifier):
                                           max_features=p["max_features"], sublinear_tf=p["sublinear_tf"])
         self.model = MultinomialNB(alpha=p["alpha"])
 
-    def fit(self, train, val):
+    def fit(self, train, val, log=None):  # one closed-form step: no validation use, no per-epoch progress
         self.model.fit(self.vectorizer.fit_transform(train.texts), train.labels)
 
     def predict_proba(self, texts):

@@ -32,6 +32,14 @@ def find_records(results_dir: str | Path) -> list[Path]:
     return sorted(paths, key=lambda p: (p.stat().st_mtime, p.parent.name))
 
 
+def latest_record_path(results_dir: str | Path, prefer: str | None = "full") -> Path | None:
+    """The newest record whose run ID starts with ``<prefer>-`` (the report's run by default); failing that,
+    the newest of any run; None when there are no runs."""
+    found = find_records(results_dir)
+    preferred = [p for p in found if prefer and p.parent.name.startswith(f"{prefer}-")]
+    return (preferred or found or [None])[-1]
+
+
 def load_record(source: str | Path | dict) -> dict:
     """A record from a dict, a results.json, a run folder, or a results folder (its latest run)."""
     if isinstance(source, dict):
@@ -119,7 +127,7 @@ def hyperparameters_table(record: dict, numeric: bool = False) -> pd.DataFrame:
         cfg = next(c for c in record["config"]["variants"] if c["name"] == name)
         aug = cfg.get("augment")
         rows.append({"Variant": name, "Kind": d["kind"], "Tokenizer": tokenizer,
-                     "Trainable params": d.get("trainable_parameters", ""),
+                     "Trainable params": f"{d['trainable_parameters']:,}" if "trainable_parameters" in d else "n/a",
                      "Augmentation": f"strength {aug['strength']}, copies {aug.get('copies', 1)}" if aug else "none",
                      "Hyperparameters": params})
     return pd.DataFrame(rows)

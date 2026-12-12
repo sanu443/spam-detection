@@ -8,6 +8,8 @@ from spamdet.classifiers import load_classifier
 from spamdet.data import DatasetError, load_dataset
 from spamdet.runner import run_experiment
 
+SAMPLE_PATH = Path(__file__).parent / "data" / "sample_sms.tsv"
+
 
 def only(config, *names):
     return {**config, "variants": [v for v in config["variants"] if v["name"] in names]}
@@ -66,3 +68,14 @@ def test_malformed_dataset_fails_with_a_clear_error(tmp_path, content, problem):
     path.write_text(content, encoding="utf-8")
     with pytest.raises(DatasetError, match=problem):
         load_dataset(path)
+
+
+def test_duplicates_that_differ_only_in_case_or_spacing_are_dropped(smoke_config, tmp_path):
+    from spamdet.data import deduplicate
+
+    data = load_dataset(SAMPLE_PATH)
+    texts = data.texts + ["  hey, ARE we still meeting   for lunch tomorrow at the cafe? "]
+    import numpy as np
+    extended = type(data)(texts, np.append(data.labels, 0))
+    _, removed = deduplicate(extended)
+    assert removed == 2  # the file's exact duplicate plus this re-cased, re-spaced copy
