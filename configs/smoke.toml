@@ -1,0 +1,25 @@
+# Smoke run: a small subset and one epoch, to check the pipeline end to end in under a minute.
+name = "smoke"
+dataset_path = "data/SMSSpamCollection"
+output_dir = "results"
+seeds = [0]
+subsample = 600
+
+[obfuscation]
+strengths = [0.0, 0.3]
+
+[[variants]]
+name = "naive_bayes"
+kind = "naive_bayes"
+
+[[variants]]
+name = "cnn_lstm_word"
+kind = "cnn_lstm"
+tokenizer = { kind = "word", vocab_size = 5000 }
+params = { epochs = 1 }
+
+[[variants]]
+name = "cnn_lstm_bpe"
+kind = "cnn_lstm"
+tokenizer = { kind = "bpe", vocab_size = 2000 }
+params = { epochs = 1 }

@@ -1,0 +1,166 @@
+# SMS spam detection with a hybrid CNN-LSTM
+
+Deep Learning course project 4.6, "Spam Detection in SMS Messages" (topic 18, Teișanu F. Mihai).
+
+A CNN-LSTM text classifier trained on the UCI SMS Spam Collection, with the brief's three extensions:
+
+- **Sub-word tokenization:** the same network over BPE pieces, compared with word tokens.
+- **Robustness to deliberate misspellings:** every model is scored on obfuscated copies of the test set.
+- **Naive Bayes baseline:** accuracy and training time compared with a TF-IDF + Multinomial Naive Bayes model.
+
+- **Reproduction notebook:** [`notebooks/reproduce.ipynb`](notebooks/reproduce.ipynb) · _<Open in Colab link>_
+- **GitHub:** _<public repository link>_
+- **Report:** _<report link>_ · **Slides:** _<slides link>_
+
+## Setup
+
+You need [uv](https://docs.astral.sh/uv/). It installs Python 3.12 and the CUDA build of PyTorch.
+
+```powershell
+uv sync                    # creates .venv with every dependency (CUDA 12.8 PyTorch wheel)
+uv run pytest -q           # 48 tests: CPU only, offline, about 20 s
+```
+
+Training uses the GPU when PyTorch sees one and the CPU otherwise. Set `device` in a config, or pass
+`--device cpu|cuda`, to force one.
+
+## Dataset
+
+The [UCI SMS Spam Collection](https://archive.ics.uci.edu/dataset/228/sms+spam+collection) has 5,574 English
+SMS messages, 747 of them spam (CC BY 4.0). It isn't committed. Download it once:
+
+```powershell
+uv run spamdet download    # writes data/SMSSpamCollection
+```
+
+The Kaggle copy ([`spam.csv`](https://www.kaggle.com/datasets/uciml/sms-spam-collection-dataset)) also works:
+download it with `kaggle datasets download uciml/sms-spam-collection-dataset` and set `dataset_path` to the
+CSV. Before splitting, exact duplicate messages are removed (403 of them), keeping the first copy, so the
+same text can't appear in both train and test. The split is 70/10/20 train/validation/test, stratified by
+label, with a fixed split seed, and every model and seed uses the same split.
+
+## Reproducing the results
+
+| Result | Command | Output |
+|---|---|---|
+| Everything in the report | `uv run spamdet run configs/full.toml --report` | `results/full-<time>/` |
+| Architecture-size sweep | `uv run spamdet run configs/sweep.toml --report` | `results/sweep-<time>/` |
+| Pipeline check (600 messages, 1 epoch) | `uv run spamdet run configs/smoke.toml` | `results/smoke-<time>/` |
+| One variant only | `uv run spamdet run configs/full.toml --variant cnn_lstm_bpe` | |
+| Tables and figures for an existing run | `uv run spamdet report results/full-<time>` | `<run>/report/` |
+
+Each run folder holds:
+
+- **`results.json`, the results record.** It has the resolved config, the environment (Python, PyTorch, CUDA,
+  GPU, library versions), dataset statistics, and the test set. For each variant and seed it has the metrics
+  (accuracy, precision, recall, F1, ROC-AUC, PR-AUC), ROC and PR curve points, the confusion matrix, training
+  and inference time, per-epoch history, robustness per obfuscation strength and the misclassified messages.
+  It also has the mean ± std over seeds.
+- **`models/<variant>/seed<N>/`, the trained models.** Each holds its tokenizer and config. They aren't
+  committed (see `.gitignore`).
+- **`report/`, the tables and figures.** The tables come as Markdown, CSV and LaTeX: model comparison,
+  timings, robustness and hyperparameters. The figures come as PNG and SVG: learning curves, ROC and PR
+  curves, confusion matrices, F1 against obfuscation strength, and dataset statistics. Every file names the
+  run ID it came from, and `manifest.json` lists them.
+
+**Expected outputs** of the full config: about 1.5 minutes on a GTX 1650 Ti. Naive Bayes reaches about 0.98
+accuracy and 0.92 spam F1. The CNN-LSTMs reach about 0.97 accuracy and 0.88–0.91 F1, and they vary from seed
+to seed. Naive Bayes trains in under a second; the CNN-LSTMs take about 5 s. The exact numbers are in the
+committed record.
+
+**Determinism.** Seeds are set for Python, NumPy and PyTorch. cuDNN runs in deterministic mode, and the BPE
+merges are learned with a deterministic tie-break. A re-run on the CPU gives identical metrics; the tests
+check this. On a GPU, a few cuDNN kernels can still differ in the last digits between runs.
+
+To let the notebook's "load" mode show the report's numbers, commit the full run's `results.json` and
+`report/` after running it.
+
+## Notebook
+
+[`notebooks/reproduce.ipynb`](notebooks/reproduce.ipynb) calls the same package. Set `MODE` in its first
+cell:
+
+- **`"load"`** renders the saved full run.
+- **`"smoke"`** retrains quickly.
+- **`"full"`** retrains as in the report.
+
+In Colab it clones the repository (set `REPO_URL`), installs the package and downloads the dataset. To check
+that it runs top to bottom before publishing:
+
+```powershell
+uv run python scripts/check_notebook.py smoke
+```
+
+## Dashboard (live demo)
+
+```powershell
+uv run spamdet dashboard     # http://localhost:8501, uses the newest run in results/
+```
+
+The dashboard has two pages:
+
+- **Try a message.** Type an SMS or pick an example (clear spam, clear ham, borderline, obfuscated spam) to
+  see each model's spam probability side by side. You can then:
+  - turn on **Obfuscate** to perturb the message at a chosen strength and see how the scores change;
+  - see how each model tokenizes the message, with out-of-vocabulary words and unknown characters in red.
+- **Results.** The comparison, timing, robustness and hyperparameter tables and every figure of the newest
+  run.
+
+The dashboard needs trained models. If there aren't any, it says which command to run.
+
+## Software design
+
+One package, `spamdet`, with three thin faces: the command line, the notebook and the dashboard. All of
+them call `run_experiment(config, dataset)` and the reporting functions. See [`AGENTS.md`](AGENTS.md) for the
+module map.
+
+### Kept from the starting tutorial
+
+The starting tutorial is Analytics Vidhya, "Spam Detection with TensorFlow and Keras" (2021). This project
+keeps:
+
+- the architecture idea: embedding, then 1D convolution and max-pooling, then LSTM, then a sigmoid output;
+- the preprocessing approach: lower-cased word tokens, a capped vocabulary with an out-of-vocabulary token,
+  and padding to a fixed length.
+
+### Own contributions
+
+- **PyTorch port** of the Keras model, with:
+  - class-weighted binary cross-entropy;
+  - early stopping on validation loss that keeps the best epoch;
+  - a max length taken from the 95th percentile of training lengths;
+  - configurable sizes.
+- **BPE sub-word tokenizer.** Trained from scratch on the training split only, with a deterministic merge
+  learner. Run through Hugging Face `tokenizers`.
+- **Obfuscation suite.** Seeded perturbations: character swaps, leetspeak, separators, dropped vowels and
+  Cyrillic homoglyphs. It drives the robustness curves and an optional augmented-training experiment.
+- **Naive Bayes comparison.** TF-IDF (unigrams and bigrams) with Multinomial Naive Bayes, behind the same
+  interface. Training and inference are timed the same way for every model.
+- **Evaluation.** Multiple seeds with mean ± std, threshold-free metrics (ROC-AUC, PR-AUC), confusion
+  matrices, error analysis and dataset statistics.
+- **Reproducibility tooling.** Declarative TOML configs, a JSON results record per run, and report tables and
+  figures generated from it.
+- **The Streamlit dashboard.**
+
+### Libraries
+
+- PyTorch: the CNN-LSTM.
+- scikit-learn: Naive Bayes, TF-IDF, metrics and the stratified split.
+- Hugging Face `tokenizers`: BPE encoding.
+- pandas and matplotlib: tables and figures.
+- Streamlit: the dashboard.
+- pytest: tests.
+
+## References for the report
+
+- Almeida, T. A., Gómez Hidalgo, J. M., Yamakami, A. (2011). Contributions to the study of SMS spam
+  filtering: new collection and results. *ACM DocEng 2011*. (the dataset)
+- Analytics Vidhya (2021). Spam Detection with TensorFlow and Keras. (the starting tutorial)
+- Sennrich, R., Haddow, B., Birch, A. (2016). Neural machine translation of rare words with subword units.
+  *ACL 2016*. (BPE)
+- Metsis, V., Androutsopoulos, I., Paliouras, G. (2006). Spam filtering with Naive Bayes: which Naive Bayes?
+  *CEAS 2006*.
+- Gao, J., Lanchantin, J., Soffa, M. L., Qi, Y. (2018). Black-box generation of adversarial text sequences to
+  evade deep learning classifiers. *IEEE S&P Workshops*. (character-level perturbations)
+- Zhou, C., Sun, C., Liu, Z., Lau, F. C. M. (2015). A C-LSTM neural network for text classification.
+  arXiv:1511.08630. (CNN + LSTM for text)

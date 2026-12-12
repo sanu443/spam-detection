@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+.pytest_cache/
+.ipynb_checkpoints/
+# The dataset is downloaded with `uv run spamdet download` (see README), not committed.
+data/
+# Trained weights are large and rebuilt by a run; results.json and report/ may be committed.
+results/*/models/
+# Smoke and test runs are throwaway.
+results/smoke-*/
+# Course PDFs stay local: the repo is meant to be public, and the assignment list names other students.
+docs/*.pdf

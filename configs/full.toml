@@ -1,0 +1,57 @@
+# Full experiment behind the report: every variant, 3 seeds, robustness at several obfuscation strengths.
+# Run: uv run spamdet run configs/full.toml --report   (minutes on a GTX 1650 Ti; also feasible on CPU)
+name = "full"
+dataset_path = "data/SMSSpamCollection"
+output_dir = "results"
+seeds = [0, 1, 2]
+split_seed = 42
+
+[split]
+val = 0.1
+test = 0.2
+
+[obfuscation]
+types = ["swap", "leet", "separator", "drop_vowels", "homoglyph"]
+strengths = [0.0, 0.1, 0.2, 0.3, 0.5, 0.75]
+seed = 1234
+
+# Baseline extension: TF-IDF (unigrams + bigrams) into Multinomial Naive Bayes.
+[[variants]]
+name = "naive_bayes"
+kind = "naive_bayes"
+params = { alpha = 0.1, ngram_max = 2 }
+
+# The tutorial's model ported to PyTorch: word tokens, vocabulary capped at 5000.
+[[variants]]
+name = "cnn_lstm_word"
+kind = "cnn_lstm"
+tokenizer = { kind = "word", vocab_size = 5000, max_len_percentile = 95 }
+params = { embedding_dim = 128, filters = 64, kernel_size = 5, pool_size = 2, lstm_units = 64, dropout = 0.4, learning_rate = 0.001, batch_size = 32, epochs = 20, patience = 3 }
+
+# Sub-word extension: the same network over BPE pieces trained on the training split.
+[[variants]]
+name = "cnn_lstm_bpe"
+kind = "cnn_lstm"
+tokenizer = { kind = "bpe", vocab_size = 4000, min_frequency = 2, max_len_percentile = 95 }
+params = { embedding_dim = 128, filters = 64, kernel_size = 5, pool_size = 2, lstm_units = 64, dropout = 0.4, learning_rate = 0.001, batch_size = 32, epochs = 20, patience = 3 }
+
+# Optional robustness experiment: the same models trained on the training split plus one obfuscated copy.
+[[variants]]
+name = "naive_bayes_aug"
+kind = "naive_bayes"
+params = { alpha = 0.1, ngram_max = 2 }
+augment = { strength = 0.3, copies = 1 }
+
+[[variants]]
+name = "cnn_lstm_word_aug"
+kind = "cnn_lstm"
+tokenizer = { kind = "word", vocab_size = 5000, max_len_percentile = 95 }
+params = { embedding_dim = 128, filters = 64, kernel_size = 5, pool_size = 2, lstm_units = 64, dropout = 0.4, learning_rate = 0.001, batch_size = 32, epochs = 20, patience = 3 }
+augment = { strength = 0.3, copies = 1 }
+
+[[variants]]
+name = "cnn_lstm_bpe_aug"
+kind = "cnn_lstm"
+tokenizer = { kind = "bpe", vocab_size = 4000, min_frequency = 2, max_len_percentile = 95 }
+params = { embedding_dim = 128, filters = 64, kernel_size = 5, pool_size = 2, lstm_units = 64, dropout = 0.4, learning_rate = 0.001, batch_size = 32, epochs = 20, patience = 3 }
+augment = { strength = 0.3, copies = 1 }
