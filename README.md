@@ -10,7 +10,7 @@ A CNN-LSTM text classifier trained on the UCI SMS Spam Collection, with the brie
 
 - **Reproduction notebook:** [`notebooks/reproduce.ipynb`](notebooks/reproduce.ipynb) · [Open in Colab](https://colab.research.google.com/github/sanu443/spam-detection/blob/main/notebooks/reproduce.ipynb)
 - **GitHub:** [https://github.com/sanu443/spam-detection](https://github.com/sanu443/spam-detection)
-- **Report:** _<report link>_ · **Slides:** _<slides link>_
+- **Report:** [`paper/out/Technical-Report.pdf`](paper/out/Technical-Report.pdf) · **Slides:** [`paper/out/Presentation.pptx`](paper/out/Presentation.pptx) ([PDF](paper/out/Presentation.pdf))
 
 ## Setup
 
@@ -67,7 +67,7 @@ Each run folder holds:
 **Expected outputs** of the full config: about 2 minutes on a GTX 1650 Ti. Naive Bayes reaches about 0.98
 accuracy and 0.93 spam F1. The CNN-LSTMs reach 0.96–0.98 accuracy and 0.87–0.93 F1, and they vary from seed
 to seed. Naive Bayes trains in under a second; the CNN-LSTMs take about 5 s. The exact numbers are in the
-full run's record once it's committed (see below).
+committed run behind the report, `results/full-20261212-161324/` (the size sweep is `results/sweep-20261214-202548/`).
 
 **Timing.** Training time is the wall time of `fit`. Inference time is one `predict_proba` call over the whole
 test split, after a warm-up call, divided by the number of messages. The CNN-LSTMs run on the GPU when
@@ -77,8 +77,8 @@ there is one; Naive Bayes always runs on the CPU.
 merges are learned with a deterministic tie-break. A re-run on the CPU gives identical metrics; the tests
 check this. On a GPU, a few cuDNN kernels can still differ in the last digits between runs.
 
-To let the notebook's "load" mode show the report's numbers, commit the full run's `results.json` and
-`report/` after running it.
+The notebook's "load" mode reads the committed run, so it shows the report's numbers. A new run gets a new
+folder; the report keeps citing the committed one until `paper/facts.js` is pointed at another.
 
 ## Notebook
 
@@ -119,14 +119,12 @@ One package, `spamdet`, with three thin faces: the command line, the notebook an
 them call `run_experiment(config, dataset)` and the reporting functions. See [`AGENTS.md`](AGENTS.md) for the
 module map.
 
-### Kept from the starting tutorial
+### Starting point
 
-The starting tutorial is Analytics Vidhya, "Spam Detection with TensorFlow and Keras" (2021). This project
-keeps:
-
-- the architecture idea: embedding, then 1D convolution and max-pooling, then LSTM, then a sigmoid output;
-- the preprocessing approach: lower-cased word tokens, a capped vocabulary with an out-of-vocabulary token,
-  and padding to a fixed length.
+The brief names Analytics Vidhya, "Spam Detection with TensorFlow and Keras" (2021), as the starting tutorial.
+Its page returned HTTP 404 when checked on 14 December 2026, so the report describes only what this project
+kept: the task, the dataset and the classic Keras text pipeline (word tokens, a capped vocabulary with an
+out-of-vocabulary token, padding, an embedding layer and a sigmoid output). Everything below is this project's own.
 
 ### Own contributions
 
@@ -156,16 +154,27 @@ keeps:
 - Streamlit: the dashboard.
 - pytest: tests.
 
-## References for the report
+## Report and slides
 
-- Almeida, T. A., Gómez Hidalgo, J. M., Yamakami, A. (2011). Contributions to the study of SMS spam
-  filtering: new collection and results. *ACM DocEng 2011*. (the dataset)
-- Analytics Vidhya (2021). Spam Detection with TensorFlow and Keras. (the starting tutorial)
-- Sennrich, R., Haddow, B., Birch, A. (2016). Neural machine translation of rare words with subword units.
-  *ACL 2016*. (BPE)
-- Metsis, V., Androutsopoulos, I., Paliouras, G. (2006). Spam filtering with Naive Bayes: which Naive Bayes?
-  *CEAS 2006*.
-- Gao, J., Lanchantin, J., Soffa, M. L., Qi, Y. (2018). Black-box generation of adversarial text sequences to
-  evade deep learning classifiers. *IEEE S&P Workshops*. (character-level perturbations)
-- Zhou, C., Sun, C., Liu, Z., Lau, F. C. M. (2015). A C-LSTM neural network for text classification.
-  arXiv:1511.08630. (CNN + LSTM for text)
+`paper/` holds the technical report and the workshop deck, generated from the committed results so every
+number traces back to a results record:
+
+| File | What it does |
+|---|---|
+| `paper/analysis.py` | Error analysis behind the robustness discussion (F1 per attack type, token counts, truncation, untouched cues, the worked example) → `paper/analysis.json` |
+| `paper/facts.js` | Reads the full run, the sweep and `analysis.json`; the runs it uses are named at the top |
+| `paper/report.js` | Builds `paper/out/Technical-Report.docx` and prints the prose word count (limit 5000) |
+| `paper/slides.js` | Builds `paper/out/Presentation.pptx` (15 slides, speaker notes hold the talk) |
+| `paper/render.ps1` | Exports a .docx or .pptx to PDF through the installed Microsoft Office |
+| `paper/assets/dashboard.png` | Dashboard screenshot for the demo slide |
+
+Rebuild (Node.js and Microsoft Office needed):
+
+```powershell
+uv run python paper/analysis.py results/full-20261212-161324
+cd paper; npm install
+node report.js; node slides.js
+pwsh render.ps1 out/Technical-Report.docx; pwsh render.ps1 out/Presentation.pptx
+```
+
+The reference list is in the report (`paper/report.js`, `REFS`).

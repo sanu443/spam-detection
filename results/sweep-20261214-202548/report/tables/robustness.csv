@@ -1,0 +1,4 @@
+run_id,Variant
+sweep-20261214-202548,cnn_lstm_small
+sweep-20261214-202548,cnn_lstm_medium
+sweep-20261214-202548,cnn_lstm_large

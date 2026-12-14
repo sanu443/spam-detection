@@ -1,0 +1,30 @@
+{
+ "run_id": "sweep-20261214-202548",
+ "results_record": "results\\sweep-20261214-202548\\results.json",
+ "files": [
+  "tables/comparison.md",
+  "tables/comparison.csv",
+  "tables/comparison.tex",
+  "tables/timings.md",
+  "tables/timings.csv",
+  "tables/timings.tex",
+  "tables/robustness.md",
+  "tables/robustness.csv",
+  "tables/robustness.tex",
+  "tables/hyperparameters.md",
+  "tables/hyperparameters.csv",
+  "tables/hyperparameters.tex",
+  "figures/learning_curves.png",
+  "figures/learning_curves.svg",
+  "figures/roc_curves.png",
+  "figures/roc_curves.svg",
+  "figures/pr_curves.png",
+  "figures/pr_curves.svg",
+  "figures/confusion_matrices.png",
+  "figures/confusion_matrices.svg",
+  "figures/robustness.png",
+  "figures/robustness.svg",
+  "figures/dataset_stats.png",
+  "figures/dataset_stats.svg"
+ ]
+}

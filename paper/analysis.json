@@ -1,0 +1,576 @@
+{
+ "run_id": "full-20261212-161324",
+ "strength": 0.5,
+ "obfuscation_seed": 1234,
+ "per_type": {
+  "naive_bayes": {
+   "clean": {
+    "mean": 0.9295,
+    "std": 0.0
+   },
+   "swap": {
+    "mean": 0.9068,
+    "std": 0.0
+   },
+   "leet": {
+    "mean": 0.9121,
+    "std": 0.0
+   },
+   "separator": {
+    "mean": 0.9083,
+    "std": 0.0
+   },
+   "drop_vowels": {
+    "mean": 0.8841,
+    "std": 0.0
+   },
+   "homoglyph": {
+    "mean": 0.9121,
+    "std": 0.0
+   },
+   "mixed": {
+    "mean": 0.903,
+    "std": 0.0
+   }
+  },
+  "cnn_lstm_word": {
+   "clean": {
+    "mean": 0.8737,
+    "std": 0.0709
+   },
+   "swap": {
+    "mean": 0.7644,
+    "std": 0.1167
+   },
+   "leet": {
+    "mean": 0.7616,
+    "std": 0.133
+   },
+   "separator": {
+    "mean": 0.3515,
+    "std": 0.1971
+   },
+   "drop_vowels": {
+    "mean": 0.8052,
+    "std": 0.0809
+   },
+   "homoglyph": {
+    "mean": 0.7701,
+    "std": 0.1336
+   },
+   "mixed": {
+    "mean": 0.6798,
+    "std": 0.0454
+   }
+  },
+  "cnn_lstm_bpe": {
+   "clean": {
+    "mean": 0.87,
+    "std": 0.0403
+   },
+   "swap": {
+    "mean": 0.735,
+    "std": 0.081
+   },
+   "leet": {
+    "mean": 0.4171,
+    "std": 0.0814
+   },
+   "separator": {
+    "mean": 0.3246,
+    "std": 0.0455
+   },
+   "drop_vowels": {
+    "mean": 0.8034,
+    "std": 0.0144
+   },
+   "homoglyph": {
+    "mean": 0.6592,
+    "std": 0.1324
+   },
+   "mixed": {
+    "mean": 0.5177,
+    "std": 0.061
+   }
+  },
+  "naive_bayes_aug": {
+   "clean": {
+    "mean": 0.9203,
+    "std": 0.0026
+   },
+   "swap": {
+    "mean": 0.8985,
+    "std": 0.0094
+   },
+   "leet": {
+    "mean": 0.9179,
+    "std": 0.0022
+   },
+   "separator": {
+    "mean": 0.9139,
+    "std": 0.0066
+   },
+   "drop_vowels": {
+    "mean": 0.8994,
+    "std": 0.0005
+   },
+   "homoglyph": {
+    "mean": 0.9075,
+    "std": 0.0116
+   },
+   "mixed": {
+    "mean": 0.9086,
+    "std": 0.0067
+   }
+  },
+  "cnn_lstm_word_aug": {
+   "clean": {
+    "mean": 0.8803,
+    "std": 0.0321
+   },
+   "swap": {
+    "mean": 0.8,
+    "std": 0.0344
+   },
+   "leet": {
+    "mean": 0.8121,
+    "std": 0.0605
+   },
+   "separator": {
+    "mean": 0.5866,
+    "std": 0.0457
+   },
+   "drop_vowels": {
+    "mean": 0.8439,
+    "std": 0.0437
+   },
+   "homoglyph": {
+    "mean": 0.8256,
+    "std": 0.0511
+   },
+   "mixed": {
+    "mean": 0.7847,
+    "std": 0.0534
+   }
+  },
+  "cnn_lstm_bpe_aug": {
+   "clean": {
+    "mean": 0.9294,
+    "std": 0.0062
+   },
+   "swap": {
+    "mean": 0.8964,
+    "std": 0.0195
+   },
+   "leet": {
+    "mean": 0.8588,
+    "std": 0.0421
+   },
+   "separator": {
+    "mean": 0.6152,
+    "std": 0.0512
+   },
+   "drop_vowels": {
+    "mean": 0.9089,
+    "std": 0.013
+   },
+   "homoglyph": {
+    "mean": 0.8915,
+    "std": 0.0295
+   },
+   "mixed": {
+    "mean": 0.8515,
+    "std": 0.0594
+   }
+  }
+ },
+ "tokens": {
+  "cnn_lstm_word": {
+   "max_len": 33,
+   "clean": {
+    "mean_tokens": 25.5,
+    "truncated_share": 0.047,
+    "unknown_share": 0.107
+   },
+   "obfuscated": {
+    "mean_tokens": 31.6,
+    "truncated_share": 0.461,
+    "unknown_share": 0.301
+   }
+  },
+  "cnn_lstm_bpe": {
+   "max_len": 48,
+   "clean": {
+    "mean_tokens": 39.6,
+    "truncated_share": 0.188,
+    "unknown_share": 0.0
+   },
+   "obfuscated": {
+    "mean_tokens": 68.4,
+    "truncated_share": 0.891,
+    "unknown_share": 0.042
+   }
+  }
+ },
+ "untouched_cues": {
+  "spam_share": 0.836,
+  "pattern": "\\d{5,}|[£$€]"
+ },
+ "test_spam": 128,
+ "example": {
+  "clean": "Congratulations! You have won a FREE prize. Call now to claim your cash",
+  "attacked": "Congratulations! You h.a.v.e wn a FR33 prz. Call now ot c-l-a-i-m your cash",
+  "tokens": {
+   "cnn_lstm_word": {
+    "clean": [
+     [
+      "congratulations",
+      true
+     ],
+     [
+      "you",
+      true
+     ],
+     [
+      "have",
+      true
+     ],
+     [
+      "won",
+      true
+     ],
+     [
+      "a",
+      true
+     ],
+     [
+      "free",
+      true
+     ],
+     [
+      "prize",
+      true
+     ],
+     [
+      "call",
+      true
+     ],
+     [
+      "now",
+      true
+     ],
+     [
+      "to",
+      true
+     ],
+     [
+      "claim",
+      true
+     ],
+     [
+      "your",
+      true
+     ],
+     [
+      "cash",
+      true
+     ]
+    ],
+    "attacked": [
+     [
+      "congratulations",
+      true
+     ],
+     [
+      "you",
+      true
+     ],
+     [
+      "h",
+      true
+     ],
+     [
+      "a",
+      true
+     ],
+     [
+      "v",
+      true
+     ],
+     [
+      "e",
+      true
+     ],
+     [
+      "wn",
+      false
+     ],
+     [
+      "a",
+      true
+     ],
+     [
+      "fr33",
+      false
+     ],
+     [
+      "prz",
+      false
+     ],
+     [
+      "call",
+      true
+     ],
+     [
+      "now",
+      true
+     ],
+     [
+      "ot",
+      false
+     ],
+     [
+      "c",
+      true
+     ],
+     [
+      "l",
+      true
+     ],
+     [
+      "a",
+      true
+     ],
+     [
+      "i",
+      true
+     ],
+     [
+      "m",
+      true
+     ],
+     [
+      "your",
+      true
+     ],
+     [
+      "cash",
+      true
+     ]
+    ]
+   },
+   "cnn_lstm_bpe": {
+    "clean": [
+     [
+      "congratulations",
+      true
+     ],
+     [
+      "!",
+      true
+     ],
+     [
+      "you",
+      true
+     ],
+     [
+      "have",
+      true
+     ],
+     [
+      "won",
+      true
+     ],
+     [
+      "a",
+      true
+     ],
+     [
+      "free",
+      true
+     ],
+     [
+      "prize",
+      true
+     ],
+     [
+      ".",
+      true
+     ],
+     [
+      "call",
+      true
+     ],
+     [
+      "now",
+      true
+     ],
+     [
+      "to",
+      true
+     ],
+     [
+      "claim",
+      true
+     ],
+     [
+      "your",
+      true
+     ],
+     [
+      "cash",
+      true
+     ]
+    ],
+    "attacked": [
+     [
+      "congratulations",
+      true
+     ],
+     [
+      "!",
+      true
+     ],
+     [
+      "you",
+      true
+     ],
+     [
+      "h",
+      true
+     ],
+     [
+      ".",
+      true
+     ],
+     [
+      "a",
+      true
+     ],
+     [
+      ".",
+      true
+     ],
+     [
+      "v",
+      true
+     ],
+     [
+      ".",
+      true
+     ],
+     [
+      "e",
+      true
+     ],
+     [
+      "w",
+      true
+     ],
+     [
+      "##n",
+      true
+     ],
+     [
+      "a",
+      true
+     ],
+     [
+      "fr",
+      true
+     ],
+     [
+      "##33",
+      true
+     ],
+     [
+      "pr",
+      true
+     ],
+     [
+      "##z",
+      true
+     ],
+     [
+      ".",
+      true
+     ],
+     [
+      "call",
+      true
+     ],
+     [
+      "now",
+      true
+     ],
+     [
+      "o",
+      true
+     ],
+     [
+      "##t",
+      true
+     ],
+     [
+      "c",
+      true
+     ],
+     [
+      "-",
+      true
+     ],
+     [
+      "l",
+      true
+     ],
+     [
+      "-",
+      true
+     ],
+     [
+      "a",
+      true
+     ],
+     [
+      "-",
+      true
+     ],
+     [
+      "i",
+      true
+     ],
+     [
+      "-",
+      true
+     ],
+     [
+      "m",
+      true
+     ],
+     [
+      "your",
+      true
+     ],
+     [
+      "cash",
+      true
+     ]
+    ]
+   }
+  },
+  "probs": {
+   "naive_bayes": {
+    "clean": 1.0,
+    "attacked": 0.845
+   },
+   "cnn_lstm_word": {
+    "clean": 0.995,
+    "attacked": 0.418
+   },
+   "cnn_lstm_bpe": {
+    "clean": 0.991,
+    "attacked": 0.992
+   }
+  }
+ }
+}

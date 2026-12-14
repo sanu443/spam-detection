@@ -51,7 +51,7 @@ def test_a_typed_message_gets_one_probability_per_model():
     assert not at.exception
     shown = scores(at)
     assert set(shown) == set(MODELS)
-    assert all(v.endswith("% spam") for v in shown.values())
+    assert all(v.endswith("%") for v in shown.values())
 
 
 def test_presets_fill_the_message_box():

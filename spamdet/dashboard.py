@@ -104,18 +104,24 @@ def _apply_preset():
         st.session_state["message"] = PRESETS[preset]
 
 
+SCORE_COLUMNS = 3
+
+
 def _verdict(p: float) -> str:
     return "**SPAM**" if p >= THRESHOLD else "ham"
 
 
 def _show_scores(models: dict, text: str, baseline: dict | None = None, suffix: str = "") -> dict:
     probs = {name: float(model.predict_proba([text])[0]) for name, model in models.items()}
-    for col, (name, p) in zip(st.columns(len(probs)), probs.items()):
-        delta = None
-        if baseline is not None:
-            delta = f"{(p - baseline[name]) * 100:+.1f} pts"
-        col.metric(f"{name}{suffix}", f"{p:.1%} spam", delta=delta, delta_color="inverse")
-        col.markdown(_verdict(p))
+    items = list(probs.items())
+    # At most SCORE_COLUMNS per row: six side by side truncate the values on a laptop or projector screen.
+    for start in range(0, len(items), SCORE_COLUMNS):
+        for col, (name, p) in zip(st.columns(SCORE_COLUMNS), items[start:start + SCORE_COLUMNS]):
+            delta = None
+            if baseline is not None:
+                delta = f"{(p - baseline[name]) * 100:+.1f} pts"
+            col.metric(f"{name}{suffix}", f"{p:.1%}", delta=delta, delta_color="inverse")
+            col.markdown(_verdict(p))
     return probs
 
 

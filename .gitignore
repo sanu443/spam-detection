@@ -10,3 +10,5 @@ results/*/models/
 results/smoke-*/
 # Course PDFs stay local: the repo is meant to be public, and the assignment list names other students.
 docs/*.pdf
+# Node dependencies of the report and deck generators (npm install in paper/).
+paper/node_modules/

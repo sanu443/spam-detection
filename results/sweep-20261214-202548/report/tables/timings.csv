@@ -1,0 +1,4 @@
+run_id,Variant,Train messages,Train s mean,Train s std,Infer ms/msg mean,Infer ms/msg std
+sweep-20261214-202548,cnn_lstm_small,3611,5.079567,1.364971,0.01282,0.000632
+sweep-20261214-202548,cnn_lstm_medium,3611,3.162733,0.394632,0.020727,0.001006
+sweep-20261214-202548,cnn_lstm_large,3611,4.989,0.894651,0.040783,0.000483

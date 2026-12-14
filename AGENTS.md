@@ -23,6 +23,7 @@ uv run spamdet run configs/full.toml --report   # the report's numbers, ~2 min o
 uv run spamdet report results/<run>             # tables + figures for an existing run
 uv run spamdet dashboard                        # Streamlit on :8501, newest full run in results/
 uv run python scripts/check_notebook.py smoke   # run the notebook top to bottom
+uv run python paper/analysis.py results/<full run>  # then in paper/: node report.js; node slides.js; pwsh render.ps1 out/<file>
 ```
 
 ## Seams and data flow
@@ -63,7 +64,7 @@ Obfuscation also has direct tests, for its seeding and its examples.
 | `spamdet/environment.py` | `set_seed` (all RNGs + deterministic cuDNN), `resolve_device`, `environment_info` |
 | `spamdet/runner.py` | `run_experiment`, the main seam. Also obfuscation-augmented training (a variant's `augment = {strength, copies, types}`; `types` defaults to `obfuscation.types`) |
 | `spamdet/reporting.py` | `find_records` (all runs, oldest first by file time), `latest_record_path` (newest `full-*` run, else newest), `load_record` (a results folder → its newest run); table functions (`TABLES`) and figure functions (`FIGURES`), reused by the notebook and dashboard; `write_report` writes `report/{tables,figures}` + `manifest.json` |
-| `spamdet/dashboard.py` | `Services` (injected `models()` / `record()`), `default_services(results_dir)` (newest full run, cached, first-seed models on CPU), `render`, the two pages, presets. Load failures show `st.error`, not a trace |
+| `spamdet/dashboard.py` | `Services` (injected `models()` / `record()`), `default_services(results_dir)` (newest full run, cached, first-seed models on CPU), `render`, the two pages, presets. Scores show `SCORE_COLUMNS` (3) models per row, so values aren't truncated. Load failures show `st.error`, not a trace |
 | `scripts/dashboard_app.py` | Streamlit entry script (`render(default_services(--results or $SPAMDET_RESULTS))`). Outside the package on purpose: Streamlit puts the script's folder on `sys.path`, where `spamdet/tokenizers.py` would shadow HF `tokenizers` |
 | `spamdet/cli.py` | `spamdet download / run / report / dashboard`; `DASHBOARD_SCRIPT` |
 | `configs/smoke.toml`, `full.toml`, `sweep.toml` | Smoke check; the report's run (6 variants, 3 seeds, 6 strengths); CNN-LSTM size sweep |
@@ -74,6 +75,11 @@ Obfuscation also has direct tests, for its seeding and its examples.
 | `tests/test_reporting.py` | `write_report` on the fixture record: every file, run ID in each |
 | `tests/test_dashboard.py` | `AppTest` with `FakeClassifier`: scores, presets, obfuscate, tokens, Results page, friendly messages and load errors; real models via `default_services` and via the real entry script |
 | `tests/data/sample_sms.tsv` | 76 hand-written, separable rows: 75 unique messages plus 1 duplicate on purpose |
+| `paper/analysis.py` | Error analysis for the report (per-attack-type F1, token counts/truncation/OOV, untouched cues, the worked example) → `paper/analysis.json`. Loads every seed's saved models of a full run |
+| `paper/facts.js` | The single source of the report's and deck's numbers: reads `results/<FULL_RUN>`, `results/<SWEEP_RUN>` and `analysis.json` (run IDs at the top; fails if `analysis.json` is from another run) |
+| `paper/report.js`, `paper/slides.js` | Generators (docx, pptxgenjs) → `paper/out/Technical-Report.docx`, `Presentation.pptx`. `report.js` prints the prose word count (brief: ≤ 5000). Prose markup: `**bold**`, `*italic*`, `` `code` ``, `{refkey}` citations from `REFS` |
+| `paper/apply_theme.js`, `paper/render.ps1` | Writes the deck's theme colours after pptxgenjs; exports .docx/.pptx to PDF via Microsoft Office COM |
+| `paper/out/` | The generated report and deck (.docx/.pptx + .pdf), committed. `paper/node_modules/` is git-ignored |
 | `docs/` | Course PDFs, local only (git-ignored: the repo is public and the assignment list names other students): `Proiecte_DL.pdf` (brief 4.6), `teme-IS-2026-2027.pdf` (assignment) |
 | `data/`, `results/` | Created at runtime. `data/` and `results/*/models/` are git-ignored. Smoke runs are ignored too |
 
