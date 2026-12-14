@@ -8,8 +8,8 @@ A CNN-LSTM text classifier trained on the UCI SMS Spam Collection, with the brie
 - **Robustness to deliberate misspellings:** every model is scored on obfuscated copies of the test set.
 - **Naive Bayes baseline:** accuracy and training time compared with a TF-IDF + Multinomial Naive Bayes model.
 
-- **Reproduction notebook:** [`notebooks/reproduce.ipynb`](notebooks/reproduce.ipynb) · _<Open in Colab link>_
-- **GitHub:** _<public repository link>_
+- **Reproduction notebook:** [`notebooks/reproduce.ipynb`](notebooks/reproduce.ipynb) · [Open in Colab](https://colab.research.google.com/github/sanu443/spam-detection/blob/main/notebooks/reproduce.ipynb)
+- **GitHub:** [https://github.com/sanu443/spam-detection](https://github.com/sanu443/spam-detection)
 - **Report:** _<report link>_ · **Slides:** _<slides link>_
 
 ## Setup
@@ -89,7 +89,7 @@ cell:
 - **`"smoke"`** retrains quickly.
 - **`"full"`** retrains as in the report.
 
-In Colab it clones the repository (set `REPO_URL`), installs the package and downloads the dataset. To check
+In Colab it clones the repository (`REPO_URL`), installs the package and downloads the dataset. To check
 that it runs top to bottom before publishing:
 
 ```powershell
@@ -99,7 +99,7 @@ uv run python scripts/check_notebook.py smoke
 ## Dashboard (live demo)
 
 ```powershell
-uv run spamdet dashboard     # http://localhost:8501, uses the newest full run in results/
+uv run spamdet dashboard     # then open http://localhost:8501 (it starts headless: no browser opens by itself)
 ```
 
 The dashboard has two pages:

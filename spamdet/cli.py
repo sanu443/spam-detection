@@ -56,8 +56,10 @@ def main(argv: list[str] | None = None) -> int:
         elif args.command == "dashboard":
             import subprocess
 
+            # Headless skips Streamlit's first-run e-mail prompt, which blocks (or dies without a stdin).
             return subprocess.call([sys.executable, "-m", "streamlit", "run", str(DASHBOARD_SCRIPT), "--server.port",
-                                    str(args.port), "--", "--results", args.results])
+                                    str(args.port), "--server.headless", "true",
+                                    "--browser.gatherUsageStats", "false", "--", "--results", args.results])
     except (ConfigError, DatasetError, FileNotFoundError) as e:
         print(f"error: {e}", file=sys.stderr)
         return 2
