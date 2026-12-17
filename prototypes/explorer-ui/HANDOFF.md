@@ -1,3 +1,28 @@
+# Round 8 (2026-12-17): message-first, in the D · Stage look, with the real code beside it
+
+The user kept round 7's D · Stage look and asked for new content: open on one SMS and follow it through the pipeline,
+meaning before maths, a pipeline strip always visible, a one-click light/dark toggle (button or `T`), and the
+application's real code typed beside the presentation whenever something happens on it.
+
+- `round8/r8.js` is the engine, and `r8.css` holds the styles. It reuses `../round7/vendor` and `../fixture.js`.
+  The variants set `window.R8 = {variant}`: `A-stage.html` shows the stage alone. `B-source.html` adds the real
+  `spamdet` source lines typed on the right, with file, line number and the value for this message.
+  `C-console.html` adds a Python console at the bottom that types the calls and their recorded outputs.
+  `index.html` lists all three.
+- There are 14 pages: why, words, numbers, vectors, patterns (convolution, called a "detector"), pool, memory (LSTM),
+  verdict, learning (epochs animate), Naive Bayes (its own strip lane), disguise (BPE), robustness, errors
+  (confusion in plain words, with precision and recall as a word formula), and practice. Each page shows subtitle
+  lines one at a time (`subs`), then an observation, then an optional formula with `\underbrace` labels.
+- `make_code.py` writes `round8/code.js`: real source excerpts with their line numbers, parsed with `ast`. A page's
+  `code.at[beat]` entries pick lines by substring (`find`, or `Block:substring`). The figures call `ctx.act(...)` on
+  clicks to type the line that matches.
+- The content was checked against the data. Naive Bayes beats every network, also at 50 % disguise (F1 0.90 against
+  0.85 for sub-words with disguised training), and the closing pages say so.
+- Build: `uv run --no-project python -I prototypes/explorer-ui/make_standalone.py round8` writes `round8/dist/`.
+  Release: `explorer-round8`. The plan for a live version (real models through `spamdet explore`, a console that
+  really executes, live training) is in `round8/INTEGRATION.md`.
+- Still open: the user's pick among A, B and C, and whether live integration should come next.
+
 # Round 7 (2026-12-17): four looks, chosen by the user from a GitHub release
 
 The user asked for a mix of Matt Pocock's videos (dark #111113 board, Excalidraw-style hatched shapes), 3Blue1Brown

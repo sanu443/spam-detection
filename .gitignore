@@ -12,3 +12,6 @@ results/smoke-*/
 docs/*.pdf
 # Node dependencies of the report and deck generators (npm install in paper/).
 paper/node_modules/
+
+# explorer prototypes: standalone builds are published as GitHub releases, not committed
+prototypes/explorer-ui/*/dist/

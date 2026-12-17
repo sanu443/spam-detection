@@ -1,10 +1,11 @@
-"""PROTOTYPE, throwaway: inline every round-7 variant into one self-contained HTML file (fonts, KaTeX, rough.js,
-fixture data), so it opens by double-click on any machine with no internet. Output: round7/dist/*.html.
-Run: uv run --no-project python prototypes/explorer-ui/make_standalone.py"""
-import base64, re
+"""PROTOTYPE, throwaway: inline every variant of one round into one self-contained HTML file (fonts, KaTeX,
+rough.js, fixture data, code excerpts), so it opens by double-click on any machine with no internet.
+Output: <round>/dist/*.html. Run: uv run --no-project python -I prototypes/explorer-ui/make_standalone.py [round8]
+(default round7). Paths in the pages are resolved relative to the page, so round 8 may use ../round7/vendor."""
+import base64, re, sys
 from pathlib import Path
 
-R7 = Path(__file__).with_name("round7")
+R7 = Path(__file__).with_name(sys.argv[1] if len(sys.argv) > 1 else "round7")
 OUT = R7 / "dist"
 OUT.mkdir(exist_ok=True)
 
