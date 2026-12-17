@@ -1,3 +1,30 @@
+# Round 11 (2026-12-17): the explorer as an interactive LaTeX-style article
+
+The user's direction after round 10: an article rather than a stage, opening with the architecture overview; at every
+step the reader should see where they are in the workflow; general principles first, the exact technologies only at
+the end; formulas only after the idea, with their terms explained; diagrams and examples on our messages; still
+interactive; dark (3Blue1Brown / Pocock), plus a light theme that looks like an interactive LaTeX article.
+
+- `round11/index.html` + `r11.js` + `r11.css` (on top of `../round7/r7.css`; assets from `../round7/`). `r11.js`
+  reuses round 10's figure functions unchanged (`FIGLIB`, the old page list) and builds a scrolling article around
+  them: title and abstract, contents, 11 numbered sections with subsections, numbered figures with captions and a
+  live reading line, numbered equations each followed by a "where …" line, booktabs tables, margin remarks,
+  cross-references (`@fig:`, `@sec:`, `@tab:`) and six references (`[[key]]`).
+- Order: 1 Overview (a new workflow figure: six stages with shapes and the running example's values at each, the
+  training loop, the baseline lane; click a stage to jump), 2 Task and data (F1 defined after the motivation),
+  3 From text to vectors, 4 Local patterns, 5 Reading in order, 6 From a vector to a probability, 7 Learning the
+  weights (objective, optimisation, settings table, curves), 8 Baseline, 9 Disguised text, 10 Results and conclusion,
+  11 Implementation (the only place software and hardware are named), References.
+- A workflow strip (network or baseline lane, current stage lit, clickable) sits at the head of each workflow section.
+- Figures draw themselves when scrolled into view (round 10's stroke animation), then run their own animation; ↻
+  replays. The running example is chosen in the header, in the Overview box, or with M.
+- Two variants (`?variant=A|B`, ← →, bottom-centre bar): A single column (contents after the abstract, strips and
+  remarks inline); B margin notes (fixed contents on the left with the current section lit, one workflow strip fixed
+  under the header that follows the reader, remarks in the right margin, figures over text and margin).
+- Themes (T): dark is round 10's hand-drawn board; light is a white page on a grey viewer, figures near-crisp with flat
+  fills and serif labels (TikZ-like, set in `sketch()`'s `opt`), hyperref-blue links.
+- Build: `make_standalone.py round11`. Release: `explorer-round11`. Still open: which variant, and the user's verdict.
+
 # Round 10 (2026-12-17): round 9 with slide-like context
 
 The user's feedback on round 9: the stack diagram and the extensions on the opening slides go; full words instead of
