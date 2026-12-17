@@ -1,0 +1,28 @@
+/* PROTOTYPE round 9: additions on top of ../round7/r7.css (whose .layout-stage block is the D look, unchanged). */
+.layout-stage .page { padding-top:16px; }
+
+/* the layer strip: real stages with their output shapes; the current layer is lit (from round 8) */
+.strip { display:flex; align-items:center; justify-content:center; height:64px; flex:none; transition:opacity .5s; }
+.strip.hide { visibility:hidden; }
+.strip .b { display:flex; flex-direction:column; align-items:center; font-size:19px; line-height:1.12; padding:4px 13px 5px; border:1.6px solid var(--faint); border-radius:7px; color:var(--mute); white-space:nowrap; transition:all .4s; }
+.strip .b small { font-family:var(--tt); font-size:15px; margin-top:2px; }
+.strip .b.go { cursor:pointer; }
+.strip .b.done { color:var(--ink); border-color:var(--mute); }
+.strip .b.on { color:var(--ink); border-color:var(--c); background:color-mix(in srgb, var(--c) 16%, transparent); border-width:2.4px; font-weight:700; }
+.strip .b.on small { font-weight:400; }
+.strip .ar { width:26px; height:2px; background:var(--faint); position:relative; margin:0 3px; }
+.strip .ar::after { content:""; position:absolute; right:-1px; top:-4px; border:5px solid transparent; border-left:7px solid var(--faint); border-right:0; }
+.strip .lane { font-size:16px; color:var(--mute); font-variant:small-caps; letter-spacing:.08em; margin-right:16px; }
+.layout-stage h1.t { margin-top:0; }
+
+/* equations: labelled terms (\underbrace) in the serif text face */
+.eqbox .katex .text, .obs .katex .text { font-family:var(--serif); }
+.layout-stage .eqbox { font-size:29px; }
+
+/* light/dark toggle (T) */
+.tbtn { position:absolute; top:14px; right:22px; z-index:3; font:17px var(--serif); font-style:italic; color:var(--mute); background:none; border:1px solid var(--faint); border-radius:16px; padding:3px 12px; cursor:pointer; }
+.tbtn:hover { color:var(--ink); border-color:var(--mute); }
+
+.tnote { font-size:20px; color:var(--mute); margin-top:18px; font-style:italic; }
+table.bt { font-size:23px; }
+table.bt td, table.bt th { padding:9px 16px; }

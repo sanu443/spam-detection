@@ -1,3 +1,26 @@
+# Round 9 (2026-12-17): the round-7 D · Stage look with content for a deep-learning professor
+
+The user's verdict on round 8: keep round 7's D look, show no code, drop the message line, and use real terminology
+(layers, shapes, labelled equation terms). Brief: `../../../.scratch/sms-spam-detection/handoff-round9/HANDOFF.md`.
+
+- `round9/index.html` + `r9.js` (engine, adapted from `round7/r7.js`, stage layout only) + `r9.css` (additions on top
+  of `../round7/r7.css`, which is linked unchanged). Fonts, KaTeX, rough.js and `extra.js` come from `../round7/`.
+- A layer strip on every content page: `Tokenizer (33 ids) → Embedding (33×128) → Conv1D + ReLU (33×64) →
+  MaxPool1D (17×64) → LSTM (64) → Dense + σ (1)`, current layer lit; the Naive Bayes page has its own lane
+  (TF-IDF → MultinomialNB → σ). Shapes come from the fixture and `hyper`; per-layer parameter counts are computed
+  and checked against `extra.js` (714,369 / 586,369; a mismatch logs a console warning).
+- Equations label their terms with `ub(colour, body, label)` (`\underbrace`, a two-line label when given an array),
+  coloured like the matching part of the figure.
+- 15 pages: title (the brief's three extensions), technology stack (Pocock-style diagram), data, architecture
+  (layers, shapes, parameters, baseline lane), tokenizer, embedding, Conv1D, MaxPool1D, LSTM (gate means per step),
+  Dense + σ (new: the 64 contributions w_i·h_T,i and the sigmoid), training, Naive Bayes, extensions (disguise + BPE
+  merges), robustness, results (F₁, P and R at 50 %, training and inference time, parameters).
+- No message selector or message line: `M` cycles the four presets; the prototype bar shows "message n/4".
+  `T` or the top-right button toggles light/dark (stored in `localStorage` as `r9-theme`).
+- Build: `uv run --no-project python -I prototypes/explorer-ui/make_standalone.py round9` → `round9/dist/index.html`.
+  Release: `explorer-round9`.
+- Still open: the user's verdict.
+
 # Round 8 (2026-12-17): message-first, in the D · Stage look, with the real code beside it
 
 The user kept round 7's D · Stage look and asked for new content: open on one SMS and follow it through the pipeline,
