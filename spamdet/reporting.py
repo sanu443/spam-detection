@@ -61,6 +61,19 @@ def load_record(source: str | Path | dict) -> dict:
 
 # ---------------------------------------------------------------- tables
 
+def first_seed_models(record_path: str | Path, device: str = "cpu") -> dict:
+    """name -> the first seed's trained classifier for every variant of a run whose models are on disk."""
+    from .classifiers import load_classifier
+
+    record = load_record(record_path)
+    models = {}
+    for name, variant in record["variants"].items():
+        folder = Path(record["path"]).parent / variant["seeds"][0]["model_path"]
+        if folder.is_dir():
+            models[name] = load_classifier(folder, device=device)
+    return models
+
+
 def _pm(summary: dict, digits: int = 4) -> str:
     if summary["mean"] is None:
         return "n/a"

@@ -4,6 +4,7 @@
     tok.fit(train_texts)            # training split only; also fixes max_len from a length percentile
     ids = tok.encode(texts)         # int64 array (n, max_len): pre-padded with 0, truncated at the end
     tok.split(text)                 # [(token, known)], known=False for out-of-vocabulary hits
+    tok.pieces(text)                # [(token, id, start, end)]: where each token sits in the original text
     tok.to_dict() / tokenizer_from_dict(d)   # JSON-safe save/load
 
 Id 0 is padding and id 1 the unknown token in both.
@@ -38,6 +39,10 @@ class Tokenizer(ABC):
 
     @abstractmethod
     def split(self, text: str) -> list[tuple[str, bool]]: ...
+
+    @abstractmethod
+    def pieces(self, text: str) -> list[tuple[str, int, int, int]]:
+        """(token, id, start, end) per token, unpadded and untruncated; ``text[start:end]`` is what it covers."""
 
     @property
     @abstractmethod
@@ -93,6 +98,13 @@ class WordTokenizer(Tokenizer):
     def split(self, text):
         return [(w, w in self.vocab) for w in self.words(text)]
 
+    def pieces(self, text):
+        out = []
+        for m in WORD_RE.finditer(text):
+            word = m.group().lower()
+            out.append((word, self.vocab.get(word, UNK_ID), m.start(), m.end()))
+        return out
+
     @property
     def vocab_size(self):
         return len(self.vocab) + 2
@@ -147,6 +159,23 @@ class BpeTokenizer(Tokenizer):
 
     def split(self, text):
         return [(t, t != "[UNK]") for t in self._tok.encode(text).tokens]
+
+    def pieces(self, text):
+        enc = self._tok.encode(text)
+        return [(t, i, a, b) for t, i, (a, b) in zip(enc.tokens, enc.ids, enc.offsets)]
+
+    def merges(self) -> list[tuple[str, str]]:
+        """The learned merges in the order they were learned (rank 0 first)."""
+        import json
+
+        return [tuple(pair) for pair in json.loads(self._tok.to_str())["model"]["merges"]]
+
+    def pre_tokenize(self, text: str) -> list[tuple[str, tuple[int, int]]]:
+        """The normalised words BPE runs on, with their spans in ``text``."""
+        return self._tok.pre_tokenizer.pre_tokenize_str(self._tok.normalizer.normalize_str(text))
+
+    def token_id(self, token: str) -> int | None:
+        return self._tok.token_to_id(token)
 
     @property
     def vocab_size(self):

@@ -1,0 +1,768 @@
+<!DOCTYPE html>
+<!--
+  PROTOTYPE, throwaway (round 4). Question: "Does a lesson-style explorer work for the professor demo: each stage
+  first explains the idea with a diagram on a toy example, then runs the real algorithm step by step on our
+  message, with the important observations staying on screen?"
+    ?variant=A  Idea / Run tabs inside each stage (one view at a time)
+    ?variant=B  Idea above, Run below on the same stage page (scroll)
+  Keys: → / Space / PageDown next, ← / PageUp back, P play.
+  Real model outputs for the example messages (fixture.js, run full-20261212-161324); typed text is SIMULATED.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SMS spam detection · lessons (prototype)</title>
+<script src="fixture.js"></script>
+<style>
+:root {
+  --line: #e2e8f0; --ink: #0f172a; --muted: #64748b; --soft: #f8fafc; --soft2: #f1f5f9;
+  --ham: #2563eb; --spam: #e11d48; --acc: #4f46e5; --acc-bg: #eef2ff;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: #fff; color: var(--ink); font: 18px/1.55 var(--sans); }
+button, select { font: inherit; color: inherit; cursor: pointer; }
+.btn { border: 1px solid var(--line); background: #fff; border-radius: 8px; padding: 6px 14px; font-size: 16px; }
+.btn:hover { background: var(--soft2); }
+.btn.on { background: var(--ink); color: #fff; border-color: var(--ink); }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: #fff; }
+.seg button { border: 0; background: none; padding: 5px 13px; font-size: 15px; }
+.seg button.on { background: var(--ink); color: #fff; }
+.tag { font: 12px var(--mono); padding: 1px 8px; border-radius: 99px; background: #fef3c7; color: #92400e; border: 1px solid #fde68a; }
+select { border: 1px solid var(--line); border-radius: 8px; padding: 5px 10px; background: #fff; font-size: 15px; }
+
+header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 10px 26px; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: rgba(255,255,255,.96); z-index: 20; }
+header .brand { font-weight: 700; font-size: 17px; white-space: nowrap; }
+header .sp { flex: 1; }
+.tabs { display: flex; gap: 4px; flex-wrap: wrap; order: 9; width: 100%; justify-content: center; }
+.tabs button { border: 0; background: none; padding: 5px 10px; border-radius: 99px; font-size: 14px; color: var(--muted); white-space: nowrap; display: flex; align-items: center; gap: 6px; }
+.tabs button i { width: 8px; height: 8px; border-radius: 99px; display: inline-block; }
+.tabs button.on { color: #fff; font-weight: 600; }
+
+main { max-width: 1280px; margin: 0 auto; padding: 28px 48px 150px; }
+.kicker { font: 600 13px var(--sans); letter-spacing: .08em; text-transform: uppercase; color: var(--acc); }
+h1 { font-size: 38px; margin: 2px 0 6px; letter-spacing: -.015em; }
+.lede { font-size: 21px; color: #334155; max-width: 900px; margin: 0 0 20px; }
+.modes { display: inline-flex; gap: 6px; margin: 6px 0 22px; }
+.modes button { border: 2px solid var(--acc); background: #fff; color: var(--acc); border-radius: 99px; padding: 5px 18px; font-weight: 600; font-size: 16px; }
+.modes button.on { background: var(--acc); color: #fff; }
+.idea { display: grid; gap: 22px; }
+.diagram { background: var(--acc-bg); border-radius: 16px; padding: 26px 28px; display: grid; justify-items: center; gap: 14px; overflow-x: auto; }
+.diagram .note { font-size: 14px; color: var(--muted); }
+.points { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
+.point { border: 1px solid var(--line); border-top: 4px solid var(--acc); border-radius: 12px; padding: 12px 16px; font-size: 17px; }
+.point b { display: block; font-size: 15px; color: var(--acc); margin-bottom: 2px; }
+.runbtn { justify-self: start; background: var(--acc); color: #fff; border: 0; border-radius: 10px; padding: 10px 22px; font-size: 18px; font-weight: 600; }
+.sectionhead { font: 600 13px var(--sans); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 34px 0 10px; border-top: 1px solid var(--line); padding-top: 18px; }
+
+.run { display: grid; gap: 18px; justify-items: center; }
+.viz { width: 100%; display: grid; justify-items: center; gap: 16px; }
+.caption { font: 20px/1.4 var(--mono); text-align: center; min-height: 30px; }
+.board { width: 100%; display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 10px; min-height: 10px; }
+.obs { background: #fff; border: 1px solid var(--line); border-left: 5px solid var(--acc); border-radius: 10px; padding: 9px 14px; font-size: 16px; animation: pop .4s both; }
+.obs small { display: block; font: 600 11px var(--sans); letter-spacing: .08em; text-transform: uppercase; color: var(--acc); }
+
+.ctrl { position: fixed; left: 50%; bottom: 60px; transform: translateX(-50%); display: flex; gap: 8px; align-items: center; background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 6px; box-shadow: 0 6px 20px rgba(15,23,42,.1); z-index: 30; }
+.ctrl .n { font: 14px var(--mono); color: var(--muted); min-width: 70px; text-align: center; }
+.ctrl .btn { font-size: 18px; padding: 6px 16px; }
+.ctrl .go { background: var(--acc); color: #fff; border-color: var(--acc); }
+.ctrl .go:hover { filter: brightness(1.1); background: var(--acc); }
+
+@keyframes pop { from { opacity: 0; transform: translateY(8px) scale(.97); } }
+.bubble { max-width: 900px; background: var(--soft2); border: 1px solid var(--line); border-radius: 22px 22px 22px 6px; padding: 18px 24px; font: 24px/1.55 var(--mono); white-space: pre-wrap; word-break: break-word; }
+.bigtext { max-width: 1100px; font: 25px/1.9 var(--mono); white-space: pre-wrap; word-break: break-word; }
+.bigtext .rest { color: #94a3b8; }
+.bigtext .t { border-radius: 4px; }
+.bigtext .t.cur { outline: 3px solid var(--ink); outline-offset: 1px; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; max-width: 1200px; }
+.tc { border-radius: 8px; padding: 5px 10px 3px; text-align: center; border: 2px solid transparent; animation: pop .3s both; }
+.tc b { display: block; font: 500 21px var(--mono); }
+.tc span { display: block; font: 13px var(--mono); color: #475569; }
+.tc.unk { border-color: var(--spam); }
+.tc.unk span { color: var(--spam); font-weight: 600; }
+.tc.cur { box-shadow: 0 0 0 3px var(--ink); }
+.slots { display: grid; grid-template-columns: repeat(17, 62px); gap: 5px; justify-content: center; }
+.slots.wide { grid-template-columns: repeat(24, 46px); }
+.sl { border: 1px solid var(--line); border-radius: 6px; text-align: center; padding: 3px 1px; animation: pop .25s both; }
+.sl b { display: block; font: 16px var(--mono); }
+.sl span { display: block; font: 10px var(--mono); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sl.pad { background: var(--soft2); }
+.sl.pad b { color: #94a3b8; }
+.piece { font: 32px var(--mono); padding: 8px 16px; border-radius: 10px; border: 2px solid var(--line); background: #fff; }
+.piece.new { background: #ffedd5; border-color: #ea580c; animation: pop .35s both; }
+.pick { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; align-items: center; }
+.pick .btn { font-family: var(--mono); font-size: 15px; padding: 3px 10px; }
+.cells { display: grid; position: relative; }
+.cell { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; font-family: var(--mono); border-radius: 5px; padding: 4px 0; transition: background .25s, color .25s, opacity .25s; }
+.bars { display: grid; align-items: end; position: relative; }
+.bars i { display: block; margin: 0 3px; border-radius: 4px 4px 0 0; transition: height .35s, background .3s, opacity .3s; }
+.win { position: absolute; border: 3px solid var(--ink); border-radius: 8px; transition: left .3s, width .3s; pointer-events: none; }
+.grid8 { display: grid; grid-template-columns: repeat(8, 32px); gap: 4px; }
+.grid8 div { width: 32px; height: 32px; border-radius: 6px; transition: background .45s; }
+.meter { display: grid; grid-template-columns: 190px 260px 60px; gap: 12px; align-items: center; font-size: 17px; }
+.meter .bar { height: 16px; background: var(--soft2); border-radius: 8px; overflow: hidden; }
+.meter .bar i { display: block; height: 100%; border-radius: 8px; transition: width .45s; }
+.gauges { display: grid; gap: 10px; }
+.gauge { display: grid; grid-template-columns: 220px 340px 90px; gap: 14px; align-items: center; font-size: 18px; animation: pop .3s both; }
+.gauge .bar { height: 18px; background: var(--soft2); border-radius: 9px; overflow: hidden; position: relative; }
+.gauge .bar::after { content: ""; position: absolute; left: 50%; top: 0; bottom: 0; border-left: 2px dashed #94a3b8; }
+.gauge .bar i { position: absolute; inset: 0 auto 0 0; border-radius: 9px; transition: width .7s; }
+.gauge b { font: 20px var(--mono); }
+.gauge .bar.nomid::after { display: none; }
+.stamp { font: 700 44px var(--mono); padding: 10px 30px; border: 5px solid; border-radius: 14px; transform: rotate(-4deg); animation: stamp .35s cubic-bezier(.2,1.6,.4,1) both; }
+@keyframes stamp { from { transform: rotate(-4deg) scale(2); opacity: 0; } }
+.cloud { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: baseline; justify-content: center; max-width: 560px; }
+.cloud span { font-family: var(--mono); animation: pop .4s both; line-height: 1.15; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; width: 100%; }
+.two h3 { margin: 0 0 10px; font-size: 18px; text-align: center; }
+textarea { width: min(900px, 100%); font: 18px/1.5 var(--mono); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; resize: vertical; }
+
+/* diagram building blocks */
+.row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; justify-content: center; }
+.box { border-radius: 12px; padding: 10px 16px; background: #fff; border: 2px solid var(--line); text-align: center; }
+.box b { display: block; }
+.box small { display: block; font-size: 13px; color: var(--muted); }
+.arrow { font-size: 26px; color: #94a3b8; }
+.k { font: 20px var(--mono); padding: 4px 10px; border-radius: 7px; background: #fff; border: 2px solid var(--line); }
+.stack { display: grid; gap: 6px; width: 250px; }
+.stack button { border: 0; border-radius: 10px; padding: 9px 12px; color: #fff; text-align: left; font-size: 16px; display: flex; justify-content: space-between; }
+.stack button span { font: 12px var(--mono); opacity: .85; align-self: center; }
+.belt { position: relative; }
+
+#switch { position: fixed; left: 50%; bottom: 12px; transform: translateX(-50%); z-index: 50; display: flex; gap: 4px; align-items: center; background: #111827; color: #fff; border-radius: 999px; padding: 4px; font: 13px var(--sans); box-shadow: 0 6px 24px rgba(0,0,0,.35); }
+#switch button { border: 0; background: none; color: #cbd5e1; padding: 5px 12px; border-radius: 999px; }
+#switch button.on { background: #fff; color: #111827; }
+#switch span { color: #9ca3af; padding: 0 8px; font-size: 11px; }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="switch"></div>
+<script>
+const F = window.FIXTURE;
+const PRESETS = Object.keys(F.presets);
+const PASTEL = ["#fde68a","#bfdbfe","#a7f3d0","#fbcfe8","#c7d2fe","#fed7aa","#bae6fd","#d9f99d","#f5d0fe","#99f6e4","#fecdd3","#e9d5ff","#fef08a","#bbf7d0"];
+const NAMES = { naive_bayes: "Naive Bayes", cnn_lstm_word: "CNN-LSTM · words", cnn_lstm_bpe: "CNN-LSTM · BPE", naive_bayes_aug: "Naive Bayes + aug.", cnn_lstm_word_aug: "CNN-LSTM · words + aug.", cnn_lstm_bpe_aug: "CNN-LSTM · BPE + aug." };
+const $ = (s, el = document) => el.querySelector(s);
+function h(tag, attrs = {}, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (k === "style" && typeof v === "object") Object.assign(el.style, v);
+    else if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
+    else if (v !== false && v != null) el.setAttribute(k, v === true ? "" : v);
+  }
+  for (const k of kids.flat()) if (k != null && k !== false) el.append(k.nodeType ? k : String(k));
+  return el;
+}
+const sig = z => 1 / (1 + Math.exp(-z));
+const pct = p => (p * 100).toFixed(p > 0.995 || p < 0.005 ? 2 : 1) + "%";
+const fx = (x, d = 2) => (x >= 0 ? "+" : "−") + Math.abs(x).toFixed(d);
+function mix(a, b, t) { const pa = a.match(/\w\w/g).map(x => parseInt(x, 16)), pb = b.match(/\w\w/g).map(x => parseInt(x, 16)); return `rgb(${pa.map((v, i) => Math.round(v + (pb[i] - v) * t)).join(",")})`; }
+const pcol = p => p < .5 ? mix("2563eb", "e2e8f0", p * 2) : mix("e2e8f0", "e11d48", (p - .5) * 2);
+const dcol = (v, s = 1) => { const t = Math.max(-1, Math.min(1, v / s)); return t < 0 ? mix("ffffff", "2563eb", -t) : mix("ffffff", "e11d48", t); };
+const acol = (v, s, hex) => mix("f8fafc", hex.slice(1), Math.sqrt(Math.max(0, Math.min(1, v / s))));
+function hash(s) { let x = 2166136261; for (const c of String(s)) x = Math.imul(x ^ c.charCodeAt(0), 16777619); return (x >>> 0) / 4294967296; }
+function canvas(w, hgt) { const c = h("canvas"); const r = devicePixelRatio || 1; c.width = w * r; c.height = hgt * r; c.style.width = w + "px"; c.style.height = hgt + "px"; const x = c.getContext("2d"); x.scale(r, r); return [c, x]; }
+const SANS = "Segoe UI, system-ui, sans-serif", MONO = "Consolas, ui-monospace, monospace";
+const ease = t => t < .5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+const VW = () => Math.min(1180, (document.querySelector("main")?.clientWidth || 1200) - 96);
+
+// ---------- data: real outputs for the example messages, SIMULATED for typed text ----------
+const cache = {};
+function getData(text) {
+  for (const k of PRESETS) if (F.presets[k].text === text) return { ...F.presets[k], sim: false, preset: k };
+  if (cache[text]) return cache[text];
+  const vocab = new Map(F.word_vocab.map((w, i) => [w, i]));
+  const wtok = [...text.matchAll(/\w+/g)].map(m => { const w = m[0].toLowerCase(), k = vocab.has(w) && vocab.get(w) < 4998; return { text: w, id: k ? vocab.get(w) + 2 : 1, known: k, start: m.index, end: m.index + m[0].length }; });
+  const btok = [];
+  for (const m of text.matchAll(/\w+|[^\w\s]/g)) { const w = m[0].toLowerCase(); for (let i = 0; i < w.length; i += 3) btok.push({ text: (i ? "##" : "") + w.slice(i, i + 3), id: 100 + Math.floor(hash(w + i) * 3800), known: true, start: m.index + i, end: m.index + Math.min(w.length, i + 3) }); }
+  const ntok = [...text.matchAll(/\b\w\w+\b/g)].map(m => { const w = m[0].toLowerCase(); return { text: w, known: w in F.nb_weights, start: m.index, end: m.index + m[0].length }; });
+  const known = ntok.filter(t => t.known), norm = 1 / Math.sqrt(Math.max(1, known.length));
+  const features = known.map(t => ({ feature: t.text, tfidf: norm, weight: F.nb_weights[t.text], contribution: norm * F.nb_weights[t.text], bigram: false })).sort((a, b) => Math.abs(b.contribution) - Math.abs(a.contribution));
+  const nbLogit = F.nb_prior + features.reduce((s, f) => s + f.contribution, 0);
+  const pad = (arr, L) => { const ids = arr.slice(0, L).map(t => t.id); return Array(L - ids.length).fill(0).concat(ids); };
+  const mk = (toks, kind, L) => ({ kind, tokens: toks, max_len: L, ids: pad(toks, L), truncated: Math.max(0, toks.length - L), vocab_size: kind === "word" ? 5000 : 4000 });
+  const tokens = { naive_bayes: { kind: "tfidf", tokens: ntok }, cnn_lstm_word: mk(wtok, "word", 33), cnn_lstm_bpe: mk(btok, "bpe", 48) };
+  const pnb = sig(nbLogit);
+  const predict = { naive_bayes: [pnb], cnn_lstm_word: [sig(nbLogit * .7 - .4 * wtok.filter(t => !t.known).length)], cnn_lstm_bpe: [sig(nbLogit * .8)] };
+  predict.naive_bayes_aug = [sig(nbLogit * 1.05)]; predict.cnn_lstm_word_aug = [sig(nbLogit * .75)]; predict.cnn_lstm_bpe_aug = [sig(nbLogit * .85)];
+  const cnn = {};
+  for (const [m, L] of [["cnn_lstm_word", 33], ["cnn_lstm_bpe", 48]]) {
+    const toks = tokens[m].tokens.slice(0, L), padN = L - toks.length, P = Math.ceil(L / 2);
+    const slots = Array(padN).fill(null).concat(toks.map(t => ({ text: t.text, id: t.id, known: t.known })));
+    const conv = Array.from({ length: 64 }, (_, f) => slots.map((s, j) => s ? Math.max(0, (hash(s.text + f) - .6) * 3) : 0.02));
+    const pool_from = conv.map(r => Array.from({ length: P }, (_, q) => (r[2 * q + 1] ?? -1) > r[2 * q] ? 2 * q + 1 : 2 * q));
+    const pooled = conv.map((r, f) => pool_from[f].map(j => r[j]));
+    const final = predict[m][0], z = Math.log(final / (1 - final));
+    const start = Math.floor(padN / 2);
+    const readout = Array.from({ length: P }, (_, q) => q < start ? .45 : sig(-.2 + (z + .2) * Math.min(1, (q - start + 1) / Math.max(1, P - start)) + (hash(q + text) - .5) * .8));
+    readout[P - 1] = final;
+    const g = (k, q, s) => sig((hash(k + s + ":" + q + text) - .5) * 6 * (q >= start ? 1 : .2));
+    const lstm = {}; for (const s of ["input", "forget", "output"]) lstm[s] = Array.from({ length: P }, (_, q) => Array.from({ length: 64 }, (_, k) => g(k, q, s)));
+    lstm.candidate = Array.from({ length: P }, (_, q) => Array.from({ length: 64 }, (_, k) => Math.tanh((hash(k + "c" + q + text) - .5) * 4) * (q >= start ? 1 : .1)));
+    lstm.cell = lstm.candidate.map((r, q) => r.map((v, k) => v * 1.4));
+    lstm.hidden = lstm.cell.map((r, q) => r.map((v, k) => Math.tanh(v) * lstm.output[q][k]));
+    const out_weight = Array.from({ length: 64 }, (_, k) => (hash("w" + k) - .5) * .8);
+    let neuron_push = lstm.hidden[P - 1].map((v, k) => v * out_weight[k]);
+    const s = neuron_push.reduce((a, b) => a + b, 0);
+    neuron_push = neuron_push.map(v => v * (Math.abs(s) > 1e-6 ? (z + .1) / s : 1));
+    const emb = slots.map(sl => Array.from({ length: 24 }, (_, d) => sl ? (hash(sl.text + "e" + d) - .5) * 1.6 : 0));
+    const occ = slots.map(sl => sl ? ((F.nb_weights[sl.text.replace("##", "")] || 0) / 30) : null);
+    cnn[m] = { slots, pad: padN, truncated: tokens[m].truncated, conv, pooled, pool_from, readout, prob: final, logit: z, out_bias: -.1, out_weight, neuron_push, embedding: emb, occlusion: occ, lstm, kernel_size: 5, pool_size: 2 };
+  }
+  const bpe = { words: [...text.matchAll(/\w+/g)].slice(0, 30).map(m => { const w = m[0].toLowerCase(); const steps = [{ pieces: [w[0], ...[...w.slice(1)].map(c => "##" + c)] }]; let seq = steps[0].pieces; while (seq.length > Math.ceil(w.length / 3)) { const i = Math.floor(hash(seq.join("")) * (seq.length - 1)); const pair = [seq[i], seq[i + 1]]; seq = [...seq.slice(0, i), seq[i] + seq[i + 1].replace("##", ""), ...seq.slice(i + 2)]; steps.push({ pair, rank: Math.floor(hash(seq[i]) * 3000), pieces: seq }); } return { word: w, start: m.index, end: m.index + w.length, steps, final: seq }; }), merges_total: 3855 };
+  return cache[text] = { text, sim: true, tokens, predict, nb: { prior_logit: F.nb_prior, logit: nbLogit, prob: pnb, features, unknown: ntok.filter(t => !t.known).map(t => t.text) }, cnn, bpe };
+}
+function leet(text) { let i = 0; return text.replace(/[A-Za-z]{3,}/g, w => (hash(w + i++) < .55) ? w.replace(/[aeiost]/gi, c => ({ a: "4", e: "3", i: "1", o: "0", s: "5", t: "7" })[c.toLowerCase()]) : w); }
+
+// =====================================================================================
+// state + small helpers
+// =====================================================================================
+const state = { text: F.presets[PRESETS[0]].text, model: "cnn_lstm_word", page: 0, k: 0, mode: "idea", filter: null, bpeWord: null };
+const M = () => state.model;
+const D = () => getData(state.text);
+const C = d => d.cnn[M()];
+let timers = [];
+const later = (f, ms) => timers.push(setTimeout(f, ms));
+const raf = f => { const id = requestAnimationFrame(f); timers.push(-id); };
+function clearTimers() { timers.forEach(t => t < 0 ? cancelAnimationFrame(-t) : clearTimeout(t)); timers = []; }
+function tween(ms, f) { const t0 = performance.now(); (function tick(now) { const t = Math.min(1, (now - t0) / ms); f(ease(t)); if (t < 1) raf(tick); })(t0); }
+const at = (k, list) => list.filter(([kk]) => kk != null && k >= kk).map(x => x[1]);   // observations visible at step k
+
+function tokChip(t, i, cur) { return h("div", { class: "tc" + (t.known === false ? " unk" : "") + (cur ? " cur" : ""), style: { background: PASTEL[i % PASTEL.length] } }, h("b", {}, t.text), h("span", {}, t.known === false ? "[UNK] 1" : t.id)); }
+function gauge(name, p, delay = 0, small) {
+  const i = h("i", { style: { width: "0%", background: pcol(p) } }); later(() => i.style.width = p * 100 + "%", 30 + delay);
+  const g = h("div", { class: "gauge", style: { animationDelay: delay + "ms" } }, h("span", {}, name), h("div", { class: "bar" }, i), h("b", { style: { color: p >= .5 ? "var(--spam)" : "var(--ham)" } }, pct(p)));
+  if (small) { g.style.gridTemplateColumns = "190px 220px 80px"; g.style.fontSize = "16px"; }
+  return g;
+}
+function stamp(p) { const s = p >= .5; return h("div", { class: "stamp", style: { color: s ? "var(--spam)" : "var(--ham)", borderColor: s ? "var(--spam)" : "var(--ham)" } }, s ? "SPAM" : "HAM", h("span", { style: { fontSize: "24px", fontWeight: 400, marginLeft: "16px" } }, pct(p))); }
+const cellsWidth = n => Math.max(34, Math.min(92, Math.floor(VW() / n)));
+const box = (title, sub, col, extra = {}) => h("div", { class: "box", style: { borderColor: col || "var(--line)", ...extra } }, h("b", {}, title), sub ? h("small", {}, sub) : "");
+const arrow = (t = "→") => h("span", { class: "arrow" }, t);
+const kk = (t, bg, col) => h("span", { class: "k", style: { background: bg || "#fff", borderColor: col || "var(--line)" } }, t);
+
+// =====================================================================================
+// stages. Each: id, title, color, lede, points[], idea(el), mount(view, d) → { n, show(k) → { cap, obs[] } }
+// =====================================================================================
+const STAGES = [];
+const stage = s => STAGES.push(s);
+
+// ---------- Overview ----------
+stage({ id: "overview", title: "Overview", color: "#4f46e5",
+  lede: "Spam detection is supervised learning: a model sees thousands of SMS already labelled spam or ham, and learns to give a new message a probability of being spam.",
+  points: [["The task", "Brief 4.6: build a hybrid CNN-LSTM, compare it with Naive Bayes, and test both against disguised spam."],
+           ["The common thread", "Every stage turns text into numbers, until one number is left: P(spam)."],
+           ["Two models", "The CNN-LSTM learns its own features and reads word order. Naive Bayes only counts words."]],
+  idea(el) {
+    const stackBtn = (id, t, s) => { const st = STAGES.find(x => x.id === id); return h("button", { style: { background: st.color }, onclick: () => goStage(id) }, t, h("span", {}, s)); };
+    el.append(
+      h("div", { class: "row" }, h("div", { class: "box" }, h("small", {}, "labelled examples"), kk("Ok see you at 8", "#dbeafe", "#93c5fd"), h("br"), kk("WINNER! claim £900", "#ffe4e6", "#fda4af")),
+        arrow(), box("training", "adjust numbers to fit the labels", "#4f46e5"), arrow(), box("model", "", "#4f46e5"), arrow(), kk("new SMS"), arrow(), h("div", { class: "box", style: { borderColor: "var(--spam)" } }, h("b", { style: { color: "var(--spam)" } }, "P(spam) = 97%"), h("small", {}, "≥ 50% → spam"))),
+      h("div", { class: "note" }, "the two models, layer by layer (click a layer)"),
+      h("div", { class: "row", style: { alignItems: "start", gap: "48px" } },
+        h("div", { style: { display: "grid", gap: "6px", justifyItems: "center" } }, h("b", {}, "CNN-LSTM"), h("div", { class: "stack" },
+          stackBtn("tokens", "Tokens", "text → ids"), stackBtn("embedding", "Embedding", "id → 128 numbers"), stackBtn("conv", "Convolution", "64 phrase detectors"),
+          stackBtn("pool", "Max-pooling", "keep the peaks"), stackBtn("lstm", "LSTM", "reads in order"), stackBtn("decision", "Decision", "→ P(spam)"))),
+        h("div", { style: { display: "grid", gap: "6px", justifyItems: "center" } }, h("b", {}, "Naive Bayes"), h("div", { class: "stack" },
+          stackBtn("nb", "Word counts", "TF-IDF"), stackBtn("nb", "Evidence sum", "log-odds"), stackBtn("nb", "Decision", "→ P(spam)")))));
+  },
+  mount(v, d) {
+    const ta = h("textarea", { rows: 2, spellcheck: "false", oninput: () => { clearTimeout(ta._t); ta._t = setTimeout(() => { state.text = ta.value; enter(state.page, 0, "run"); }, 500); } }, state.text);
+    const g = h("div", { class: "gauges" });
+    v.append(h("div", { class: "bubble" }, d.text), ta, g);
+    const base = ["naive_bayes", "cnn_lstm_word", "cnn_lstm_bpe"], aug = ["naive_bayes_aug", "cnn_lstm_word_aug", "cnn_lstm_bpe_aug"];
+    const ps = base.map(m => d.predict[m][0]), spam = ps.filter(p => p >= .5).length, spread = Math.max(...ps) - Math.min(...ps);
+    return { n: 3, show(k) {
+      g.replaceChildren(...(k >= 1 ? base : []).map((m, i) => gauge(NAMES[m], d.predict[m][0], i * 150)), ...(k >= 2 ? aug : []).map((m, i) => gauge(NAMES[m], d.predict[m][0], i * 150)));
+      return { cap: ["pick an example in the header, or type your own", "the three models of the brief", "the same models, also trained on disguised copies"][k],
+        obs: at(k, [[1, `${spam} of 3 models call this spam.`], [1, spread > .5 ? "The models disagree strongly: a hard message." : "The models broadly agree."], [2, "\"+ aug.\" = trained with obfuscated copies added (Extension 1)."]]) };
+    } };
+  } });
+
+// ---------- Data ----------
+stage({ id: "data", title: "Training data", color: "#0284c7",
+  lede: "A model can only learn what its examples show. How we clean and split the examples decides whether the final test is honest.",
+  points: [["Imbalance", "87% of SMS are ham. A model that always says \"ham\" is 87% accurate and useless, so we report precision, recall and F1."],
+           ["Never peek", "The test set is touched once, at the very end. Duplicates are removed first so no test SMS was seen in training."],
+           ["Stratified", "Each part keeps the same share of spam, so the test is representative."]],
+  idea(el) {
+    const part = (t, p, s, w, bg) => h("div", { class: "box", style: { width: w + "px", background: bg, borderColor: "transparent" } }, h("b", {}, t), h("small", {}, p), h("div", { style: { fontSize: "15px", marginTop: "4px" } }, s));
+    el.append(h("div", { class: "row" }, part("train", "70%", "the model learns its weights here", 420, "#bae6fd"), part("validation", "10%", "decides when to stop training", 140, "#e0f2fe"), part("test", "20%", "final exam, used once", 220, "#fef3c7")),
+      h("div", { class: "row" }, h("div", { style: { width: "560px", height: "26px", borderRadius: "8px", overflow: "hidden", display: "flex" } }, h("div", { style: { width: "87%", background: "#93c5fd", font: "14px " + MONO, display: "grid", placeItems: "center" } }, "ham 87%"), h("div", { style: { flex: 1, background: "#fb7185", color: "#fff", font: "14px " + MONO, display: "grid", placeItems: "center" } }, "spam 13%"))),
+      h("div", { class: "note" }, "UCI SMS Spam Collection: 5,574 real English SMS, each labelled by hand"));
+  },
+  mount(v) {
+    const sp = F.dataset.splits, dedup = F.dataset.messages, dups = F.dataset.duplicates_removed, raw = dedup + dups, spamU = sp.train.spam + sp.val.spam + sp.test.spam, spamRaw = 747;
+    const W = Math.min(VW(), 1150), H = 430, cs = Math.max(7, Math.floor(Math.sqrt(W * (H - 40) / raw))), r = cs * .38, [cv, x] = canvas(W, H);
+    const dots = Array.from({ length: raw }, () => ({ dup: false, spam: false }));
+    const order = [...dots.keys()].sort((a, b) => hash("o" + a) - hash("o" + b));
+    order.slice(0, dups).forEach((i, j) => { dots[i].dup = true; dots[i].spam = j < spamRaw - spamU; });
+    const uniq = order.slice(dups); uniq.slice(0, spamU).forEach(i => dots[i].spam = true);
+    const assign = (ids, counts) => { let k = 0; for (const [name, c] of counts) for (let j = 0; j < c; j++) dots[ids[k++]].split = name; };
+    const srt = a => a.sort((p, q) => hash("s" + p) - hash("s" + q));
+    assign(srt(uniq.filter(i => !dots[i].spam)), [["train", sp.train.ham], ["val", sp.val.ham], ["test", sp.test.ham]]); assign(srt(uniq.filter(i => dots[i].spam)), [["train", sp.train.spam], ["val", sp.val.spam], ["test", sp.test.spam]]);
+    const gridPos = (ids, x0, w, y0) => { const c = Math.max(1, Math.floor(w / cs)); const o = {}; ids.forEach((id, j) => o[id] = [x0 + (j % c) * cs + cs / 2, y0 + Math.floor(j / c) * cs + cs / 2]); return o; };
+    const L0 = gridPos([...dots.keys()], 0, W, 30);
+    const L1 = Object.assign(gridPos(uniq.slice().sort((a, b) => a - b), 0, W, 30), Object.fromEntries(order.slice(0, dups).map(i => [i, L0[i]])));
+    const gap = 30, usable = W - 2 * gap; let L2 = {}, gx = 0; const glab = [];
+    for (const [g, lab] of [["train", "train 70%"], ["val", "val 10%"], ["test", "test 20%"]]) { const w = Math.max(cs * 6, usable * sp[g].messages / dedup); const ids = uniq.filter(i => dots[i].split === g).sort((a, b) => dots[a].spam - dots[b].spam || a - b); Object.assign(L2, gridPos(ids, gx, w, 30)); glab.push([gx, lab]); gx += w + gap; }
+    order.slice(0, dups).forEach(i => L2[i] = L0[i]);
+    let pos = L0, alphaDup = 1, labels = [];
+    function draw() { x.clearRect(0, 0, W, H);
+      for (let i = 0; i < raw; i++) { const dd = dots[i], p = pos[i]; if (dd.dup && alphaDup <= 0) continue; x.globalAlpha = dd.dup ? alphaDup : 1; x.fillStyle = dd.dup && alphaDup < 1 ? "#94a3b8" : dd.spam ? "#e11d48" : "#93c5fd"; x.beginPath(); x.arc(p[0], p[1], r, 0, 7); x.fill(); }
+      x.globalAlpha = 1; x.font = "600 15px " + SANS; x.fillStyle = "#0f172a"; labels.forEach(([lx, t]) => x.fillText(t, lx, 18)); }
+    function morph(to, aTo, ms = 1100) { const from = pos, a0 = alphaDup; tween(ms, t => { pos = {}; for (const k in to) { const a = from[k], b = to[k]; pos[k] = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]; } alphaDup = a0 + (aTo - a0) * t; draw(); }); }
+    const cloud = (list, col) => h("div", { class: "cloud" }, list.slice(0, 28).sort((a, b) => hash(a.word) - hash(b.word)).map((w, i) => h("span", { style: { fontSize: 14 + Math.abs(w.log_odds) * 6 + "px", color: col, opacity: .55 + Math.min(.45, Math.abs(w.log_odds) / 10), animationDelay: i * 40 + "ms" } }, w.word)));
+    const words = h("div", { class: "two" }, h("div", {}, h("h3", { style: { color: "var(--spam)" } }, "typical spam words"), cloud(F.overview.spam_words, "#be123c")), h("div", {}, h("h3", { style: { color: "var(--ham)" } }, "typical ham words"), cloud(F.overview.ham_words, "#1d4ed8")));
+    const hist = h("div"); v.append(cv);
+    const md = F.overview.dataset.length;
+    const OBS = [[0, `1 SMS in 8 is spam (${spamRaw} of ${raw.toLocaleString()}).`], [1, `${dups} duplicates removed before splitting.`], [2, `Every part keeps ${(sp.train.spam_ratio * 100).toFixed(1)}% spam (the rose band at the bottom).`], [3, "Spam talks about prizes, money, and numbers to call or text."], [4, `Spam is longer: median ${md.spam.words.p50} words vs ${md.ham.words.p50}.`]];
+    return { n: 5, show(k) {
+      cv.style.display = k <= 2 ? "" : "none"; words.remove(); hist.remove();
+      const obs = at(k, OBS);
+      if (k === 0) { labels = [[0, "each dot is one SMS"]]; pos = L0; alphaDup = 1; draw(); return { cap: `${raw.toLocaleString()} messages · rose = spam · blue = ham`, obs }; }
+      if (k === 1) { labels = [[0, `${dups} duplicates (grey)`]]; pos = L0; alphaDup = .999; draw(); later(() => { labels = [[0, `${dedup.toLocaleString()} unique messages`]]; morph(L1, 0); }, 700); return { cap: `remove exact duplicates → ${dedup.toLocaleString()} messages`, obs }; }
+      if (k === 2) { pos = L1; alphaDup = 0; labels = glab; morph(L2, 0, 1400); return { cap: `stratified split · train ${sp.train.messages} · val ${sp.val.messages} · test ${sp.test.messages}`, obs }; }
+      if (k === 3) { v.append(words); return { cap: "words far more frequent in one class than the other", obs }; }
+      v.append(hist); hist.append(lengthHist()); return { cap: "message length in words, ham vs spam", obs };
+    } };
+  } });
+function lengthHist() {
+  const lh = F.overview.dataset.length_histogram, e = lh.bin_edges_words, W = Math.min(VW(), 1000), H = 340, [cv, x] = canvas(W, H);
+  const n = lh.ham.length, th = lh.ham.reduce((a, b) => a + b, 0), ts = lh.spam.reduce((a, b) => a + b, 0), mx = Math.max(...lh.ham.map(v => v / th), ...lh.spam.map(v => v / ts)), l = 30, b = 44, bw = (W - l) / n;
+  tween(900, t => { x.clearRect(0, 0, W, H); x.font = "14px " + MONO;
+    for (let i = 0; i < n; i++) { const hh = lh.ham[i] / th / mx * (H - b - 26) * t, hs = lh.spam[i] / ts / mx * (H - b - 26) * t;
+      x.fillStyle = "#93c5fd"; x.fillRect(l + i * bw + 4, H - b - hh, bw / 2 - 4, hh); x.fillStyle = "#e11d48"; x.fillRect(l + i * bw + bw / 2, H - b - hs, bw / 2 - 4, hs);
+      x.fillStyle = "#64748b"; x.fillText(`${e[i]}–${e[i + 1]}`, l + i * bw + 6, H - b + 20); }
+    x.fillText("words per message →", W - 190, H - 4); x.fillStyle = "#1d4ed8"; x.fillText("■ ham", l, 14); x.fillStyle = "#e11d48"; x.fillText("■ spam", l + 70, 14); });
+  return cv;
+}
+
+// ---------- Tokens ----------
+stage({ id: "tokens", title: "Tokens", color: "#d97706", model: true,
+  lede: "A network only does arithmetic. A tokenizer cuts the text into pieces and replaces each piece with its row number in a fixed vocabulary.",
+  points: [["Vocabulary", "The 4,998 most frequent training words get an id. Two ids are reserved: 0 = padding, 1 = unknown."],
+           ["Unknown words", "Any word outside the vocabulary becomes [UNK] = 1, so \"pr1ze\" and \"xyz\" look identical to the model."],
+           ["Fixed length", "Every message is padded with zeros (or cut) to 33 tokens: 95% of messages fit."]],
+  idea(el) {
+    const ids = [["cash", 172], ["prize", 169], ["now", 25]];
+    el.append(
+      h("div", { class: "row" }, kk("\"Cash prize now!\""), arrow(), ...ids.map(([w], i) => kk(w, PASTEL[i])), arrow(), ...ids.map(([, id], i) => kk(String(id), PASTEL[i]))),
+      h("div", { class: "row", style: { gap: "4px" } }, h("span", { class: "note", style: { marginRight: "8px" } }, "vocabulary:"), ...[["0", "[PAD]"], ["1", "[UNK]"], ["2", "i"], ["3", "you"], ["…", ""], ["25", "now"], ["…", ""], ["169", "prize"], ["172", "cash"], ["…", ""], ["4999", "…"]].map(([i, w]) => h("div", { class: "box", style: { padding: "4px 8px", borderRadius: "6px" } }, h("b", { class: "mono", style: { fontFamily: MONO, fontSize: "15px" } }, i), h("small", {}, w)))),
+      h("div", { class: "row" }, kk("\"pr1ze\""), arrow(), kk("[UNK] = 1", "#ffe4e6", "#e11d48"), h("span", { class: "note" }, "not in the vocabulary")),
+      h("div", { class: "row" }, kk("172 169 25"), arrow(), ...Array(5).fill(0).map(() => kk("0", "#f1f5f9")), h("span", { class: "note" }, "… 30 zeros"), kk("172", PASTEL[0]), kk("169", PASTEL[1]), kk("25", PASTEL[2]), h("span", { class: "note" }, "= 33 slots")));
+  },
+  mount(v, d) {
+    const t = d.tokens[M()], L = t.max_len, toks = t.tokens.slice(0, L), T = toks.length, c = C(d);
+    const text = h("div", { class: "bigtext" }), row = h("div", { class: "chips" }), slots = h("div", { class: "slots" + (L > 40 ? " wide" : "") });
+    v.append(text, row, slots);
+    const fu = toks.findIndex(x => x.known === false), fh = toks.findIndex(x => x.text.startsWith("##")), unk = toks.filter(x => x.known === false).length;
+    const OBS = [[fu >= 0 ? fu + 1 : null, `"${fu >= 0 ? toks[fu].text : ""}" is not in the vocabulary → [UNK] = 1.`], [fh >= 0 && M() === "cnn_lstm_bpe" ? fh + 1 : null, "\"##\" marks a piece that continues the previous one."],
+      [T, `${T} tokens · ${unk} unknown.`], [T + 1, `${c.pad} zeros of padding on the left → ${L} slots.`]];
+    return { n: T + 2, show(k) {
+      const out = []; let last = 0;
+      toks.forEach((x, i) => { if (x.start > last) out.push(h("span", { class: i < k ? "" : "rest" }, d.text.slice(last, x.start)));
+        out.push(h("span", { class: "t" + (i < k ? "" : " rest") + (i === k - 1 ? " cur" : ""), style: { background: i < k ? PASTEL[i % PASTEL.length] : "" } }, d.text.slice(x.start, x.end))); last = Math.max(last, x.end); });
+      if (last < d.text.length) out.push(h("span", { class: "rest" }, d.text.slice(last)));
+      text.replaceChildren(...out); slots.replaceChildren(); row.replaceChildren(...toks.slice(0, Math.min(k, T)).map((x, i) => tokChip(x, i, i === k - 1)));
+      const obs = at(k, OBS);
+      if (k === 0) return { cap: M() === "cnn_lstm_word" ? "word tokenizer · 5,000-entry vocabulary" : "BPE tokenizer · 4,000 sub-word pieces", obs };
+      if (k <= T) { const x = toks[k - 1]; return { cap: x.known === false ? `"${x.text}" → not in the vocabulary → 1` : `"${x.text}" → ${x.id}`, obs }; }
+      row.replaceChildren();
+      c.slots.forEach((s, i) => slots.append(h("div", { class: "sl" + (s ? "" : " pad"), style: { background: s ? PASTEL[(i - c.pad) % PASTEL.length] : "", animationDelay: (s ? 400 + (i - c.pad) * 25 : i * 20) + "ms" } }, h("b", {}, s ? (s.known === false ? 1 : s.id) : 0), h("span", {}, s ? s.text : "pad"))));
+      return { cap: `the input tensor: ${L} integers`, obs };
+    } };
+  } });
+
+// ---------- Sub-words ----------
+stage({ id: "subwords", title: "Sub-words (BPE)", color: "#ea580c",
+  lede: "Byte-Pair Encoding builds its vocabulary from the training text: start from single characters, then repeatedly glue together the pair that appears most often.",
+  points: [["Learned, not written", "3,855 merges were learned from the training split only, in a fixed order."],
+           ["No dead ends", "A new or misspelled word still splits into known pieces, so BPE almost never needs [UNK]."],
+           ["Extension 2", "The brief asks whether sub-words handle slang, abbreviations and obfuscation better."]],
+  idea(el) {
+    // classic toy corpus (Sennrich et al. 2016): low ×5, lower ×2, newest ×6, widest ×3
+    const rows = [["characters", "l o w", "l o w e r", "n e w e s t", "w i d e s t", ""], ["e + s → es", "l o w", "l o w e r", "n e w es t", "w i d es t", "9×"], ["es + t → est", "l o w", "l o w e r", "n e w est", "w i d est", "9×"], ["l + o → lo", "lo w", "lo w e r", "n e w est", "w i d est", "7×"], ["lo + w → low", "low", "low e r", "n e w est", "w i d est", "7×"]];
+    el.append(h("div", { class: "note" }, "toy training text: low ×5 · lower ×2 · newest ×6 · widest ×3"),
+      h("div", { style: { display: "grid", gridTemplateColumns: "170px repeat(4, 160px) 50px", gap: "6px 10px", alignItems: "center", font: "18px " + MONO } },
+        ...rows.flatMap((r, i) => [h("span", { style: { color: i ? "#ea580c" : "var(--muted)", fontSize: "15px" } }, r[0]), ...r.slice(1, 5).map(w => h("span", { style: { background: "#fff", borderRadius: "6px", padding: "3px 8px", border: "1px solid var(--line)" } }, w)), h("span", { class: "note" }, r[5])])),
+      h("div", { class: "row" }, kk("pr1ze"), arrow(), kk("pr", "#ffedd5", "#ea580c"), kk("##1", "#ffedd5", "#ea580c"), kk("##ze", "#ffedd5", "#ea580c"), h("span", { class: "note" }, "unknown word, but every piece is known")));
+  },
+  mount(v, d) {
+    const words = d.bpe.words.filter(w => w.steps.length > 1);
+    if (!words.length) { v.append(h("p", {}, "No word in this message needs merging.")); return { n: 1, show: () => ({}) }; }
+    if (!words.some(w => w.word === state.bpeWord)) state.bpeWord = (words.find(w => /\d/.test(w.word) && /[a-z]/.test(w.word)) || words.reduce((a, b) => b.steps.length > a.steps.length ? b : a)).word;
+    const w = words.find(x => x.word === state.bpeWord);
+    const pieces = h("div", { style: { display: "flex", gap: "10px", flexWrap: "wrap", justifyContent: "center", minHeight: "80px" } });
+    const trail = h("div", { style: { display: "grid", gap: "3px", justifyItems: "center", font: "16px " + MONO, color: "var(--muted)" } });
+    v.append(h("div", { class: "pick" }, h("span", { class: "muted", style: { fontSize: "15px" } }, "word:"), words.slice(0, 16).map(x => h("button", { class: "btn" + (x === w ? " on" : ""), onclick: () => { state.bpeWord = x.word; enter(state.page, 0, "run"); } }, x.word))), pieces, trail);
+    const last = w.steps.length - 1, fin = w.steps[last].pieces;
+    const OBS = [[1, "Merges are tried in learned order: lower number = more frequent in training."], [last, `"${w.word}" ends as ${fin.length} piece${fin.length > 1 ? "s" : ""}: ${fin.join(" ")}.`], [last, fin.length > 1 ? "Several pieces = BPE only knows parts of this word." : "One piece = this whole word was frequent in training."]];
+    return { n: w.steps.length, show(k) {
+      const s = w.steps[k], merged = s.pair ? s.pair[0] + s.pair[1].replace(/^##/, "") : null;
+      pieces.replaceChildren(...s.pieces.map(p => h("div", { class: "piece" + (p === merged ? " new" : "") }, p)));
+      trail.replaceChildren(...w.steps.slice(1, k + 1).map(st => h("div", {}, `merge #${st.rank}:  ${st.pair[0]} + ${st.pair[1]}`)));
+      return { cap: k ? `merge #${s.rank}: ${s.pair[0]} + ${s.pair[1]} → ${merged}` : `"${w.word}" as single characters`, obs: at(k, OBS) };
+    } };
+  } });
+
+// ---------- Embedding ----------
+stage({ id: "embedding", title: "Embedding", color: "#0d9488", model: true,
+  lede: "An id is just a name. The embedding layer swaps each id for a list of 128 learned numbers, a position in a space where words used alike sit close together.",
+  points: [["A lookup table", "5,000 rows × 128 numbers. Row 0 (padding) stays all zeros."], ["Learned", "The numbers start random and are adjusted during training like every other weight."], ["Why", "Similar words get similar vectors, so what the model learns about \"prize\" helps with \"cash\"."]],
+  idea(el) {
+    const W = 640, H = 300, plot = h("div", { style: { position: "relative", width: W + "px", height: H + "px", background: "#fff", borderRadius: "12px", border: "1px solid var(--line)" } });
+    const pt = (w, x, y, col) => plot.append(h("span", { style: { position: "absolute", left: x + "px", top: y + "px", font: "17px " + MONO, color: col } }, "● " + w));
+    [["prize", 430, 60], ["cash", 500, 100], ["win", 440, 130], ["claim", 380, 95], ["£1000", 520, 160]].forEach(([w, x, y]) => pt(w, x, y, "#be123c"));
+    [["dinner", 60, 190], ["tonight", 110, 230], ["home", 160, 170], ["love", 50, 250]].forEach(([w, x, y]) => pt(w, x, y, "#1d4ed8"));
+    [["the", 280, 140], ["to", 250, 180]].forEach(([w, x, y]) => pt(w, x, y, "#64748b"));
+    el.append(plot, h("div", { class: "note" }, "illustration in 2 dimensions · the real space has 128"),
+      h("div", { class: "row" }, kk("169"), arrow(), h("div", { style: { display: "flex", gap: "2px" } }, ...Array.from({ length: 16 }, (_, i) => h("div", { style: { width: "22px", height: "34px", borderRadius: "4px", background: dcol(Math.sin(i * 1.7) * .9, 1) } }))), h("span", { class: "note" }, "… 128 numbers for \"prize\"")));
+  },
+  mount(v, d) {
+    const c = C(d), cols = c.slots.map((s, i) => [s, c.embedding[i]]).filter(([s]) => s);
+    const W = Math.min(VW(), 1150), lab = 110, cw = Math.min(46, Math.floor((W - 20) / cols.length)), ch = 14, H = lab + 24 * ch + 10, [cv, x] = canvas(cols.length * cw + 20, H);
+    v.append(cv);
+    const OBS = [[1, "Each column is one token: 24 of its 128 numbers (red +, blue −)."], [2, "No two words share a column: each id has its own learned vector."], [cols.length, `The network now holds a ${c.slots.length} × 128 grid of numbers: this is what it actually reads.`]];
+    return { n: cols.length + 1, show(k) {
+      x.clearRect(0, 0, cv.width, H); x.font = "14px " + MONO;
+      cols.forEach(([s, e], i) => { x.save(); x.translate(i * cw + cw / 2 + 4, lab - 8); x.rotate(-Math.PI / 3); x.fillStyle = i < k ? "#0f172a" : "#cbd5e1"; x.fillText(s.text.slice(0, 12), 0, 0); x.restore();
+        if (i < k) { const anim = i === k - 1; e.forEach((val, j) => { const dr = () => { x.fillStyle = dcol(val, .5); x.fillRect(i * cw + 2, lab + j * ch, cw - 3, ch - 2); }; anim ? later(dr, j * 18) : dr(); });
+          if (anim) later(() => { x.strokeStyle = "#0d9488"; x.lineWidth = 3; x.strokeRect(i * cw + 1, lab - 1, cw - 1, 24 * ch); }, 24 * 18); } });
+      const s = k ? cols[k - 1][0] : null;
+      return { cap: s ? `"${s.text}" (id ${s.known === false ? 1 : s.id}) → 128 numbers` : "each token id selects one row of the table", obs: at(k, OBS) };
+    } };
+  } });
+
+// ---------- Convolution ----------
+function filterPick(d, onPick, col) {
+  const c = C(d), top = c.conv.map((r, f) => [f, Math.max(...r)]).sort((a, b) => b[1] - a[1]).slice(0, 4).map(x => x[0]);
+  if (!top.includes(state.filter)) state.filter = top[0];
+  return h("div", { class: "pick" }, h("span", { class: "muted", style: { fontSize: "15px" } }, "filter:"), top.map(f => h("button", { class: "btn" + (f === state.filter ? " on" : ""), onclick: () => { state.filter = f; onPick(); } }, "#" + f)), h("span", { class: "muted", style: { fontSize: "15px" } }, "the 4 most active of 64"));
+}
+const winText = (c, j) => c.slots.slice(Math.max(0, j - 2), j + 3).map(s => s ? s.text : "·").join(" ");
+stage({ id: "conv", title: "Convolution", color: "#7c3aed", model: true,
+  lede: "A convolution filter is a small learned template. It slides along the sentence and scores every window of neighbouring words: high where the words match its pattern.",
+  points: [["64 filters", "Each looks at 5 neighbouring tokens at once and learns its own pattern during training."], ["ReLU", "Negative scores become 0: a filter either fires or stays silent."], ["Output", "For every position, 64 numbers: how strongly each pattern was seen there."]],
+  idea(el) {
+    const toks = ["you", "won", "a", "cash", "prize", "now"], out = [0.1, 0.0, 0.6, 2.1, 1.4, 0.2];
+    const cw = 92, grid = (kids, extra = {}) => h("div", { style: { display: "grid", gridTemplateColumns: `repeat(6, ${cw}px)`, gap: "0", position: "relative", ...extra } }, kids);
+    el.append(h("div", { class: "note" }, "a toy filter that learned to like \"cash prize\" (width 3)"),
+      h("div", { style: { display: "grid", gap: "8px" } },
+        grid([...toks.map((t, i) => h("div", { style: { textAlign: "center", font: "19px " + MONO, padding: "6px 0", background: i >= 2 && i <= 4 ? "#ede9fe" : "transparent", borderRadius: "6px" } }, t)), h("div", { style: { position: "absolute", left: 2 * cw + "px", width: 3 * cw + "px", top: "-4px", bottom: "-4px", border: "3px solid #7c3aed", borderRadius: "8px" } })]),
+        h("div", { style: { textAlign: "center", color: "#7c3aed", fontSize: "15px", marginLeft: 3 * cw - 40 + "px", width: "100px" } }, "↓ score 2.1"),
+        grid(out.map((o, i) => h("div", { style: { display: "grid", alignItems: "end", height: "90px", padding: "0 18px" } }, h("div", { style: { height: o / 2.1 * 80 + 2 + "px", background: i === 3 ? "#7c3aed" : "#c4b5fd", borderRadius: "4px 4px 0 0" } })))),
+        grid(out.map(o => h("div", { style: { textAlign: "center", font: "15px " + MONO, color: "var(--muted)" } }, o.toFixed(1))))));
+  },
+  mount(v, d) {
+    const c = C(d), first = Math.max(0, c.pad - 2), L = c.slots.length, n = L - first, cw = cellsWidth(n);
+    v.append(filterPick(d, () => enter(state.page, 0, "run")));
+    const f = state.filter, r = c.conv[f], vmax = Math.max(...r, .01), BH = 220;
+    const g = cls => h("div", { class: cls, style: { gridTemplateColumns: `repeat(${n}, ${cw}px)` } });
+    const toks = g("cells"), bars = g("bars"), vals = g("cells"); bars.style.height = BH + "px"; bars.style.borderBottom = "2px solid var(--line)"; vals.style.font = "13px " + MONO; vals.style.color = "var(--muted)";
+    const tc = [], bc = [], vc = [];
+    for (let j = first; j < L; j++) { const s = c.slots[j];
+      tc.push(toks.appendChild(h("div", { class: "cell", style: { fontSize: cw < 60 ? "13px" : "16px", background: s ? "var(--soft2)" : "transparent", color: s ? "var(--ink)" : "#94a3b8", margin: "0 1px" }, title: s ? s.text : "pad" }, s ? s.text : "pad")));
+      bc.push(bars.appendChild(h("i", { style: { height: "0px" } }))); vc.push(vals.appendChild(h("div", { class: "cell" }))); }
+    const win = h("div", { class: "win", style: { borderColor: "#7c3aed" } }); toks.append(win);
+    v.append(h("div", { style: { display: "grid", gap: "8px" } }, toks, bars, vals));
+    const jmax = r.indexOf(Math.max(...r)), firstZero = r.findIndex((x, j) => j >= c.pad && x <= 0.005);
+    const OBS = [[1, "The window covers 5 tokens; padding (·) fills the edges."], [firstZero >= 0 ? firstZero - first + 1 : null, "A 0 means no match: ReLU removed a negative score."], [jmax - first + 1, `Filter #${f} fires hardest on "${winText(c, jmax)}" (${r[jmax].toFixed(2)}).`], [n, "The other 63 filters do the same at the same time, each with its own pattern."]];
+    return { n: n + 1, show(k) {
+      const j = first + k - 1;
+      bc.forEach((b, i) => { const jj = first + i, on = jj <= j; b.style.height = on ? Math.max(2, r[jj] / vmax * (BH - 10)) + "px" : "0px"; b.style.background = jj === j ? "#4c1d95" : acol(r[jj], vmax, "#7c3aed"); vc[i].textContent = on ? (r[jj] > 0.005 ? r[jj].toFixed(2) : "0") : ""; });
+      win.style.display = k ? "" : "none";
+      if (k) { const a = Math.max(first, j - 2), b = Math.min(L - 1, j + 2); win.style.left = (a - first) * cw - 3 + "px"; win.style.width = (b - a + 1) * cw + 6 + "px"; win.style.top = "-5px"; win.style.height = "calc(100% + 10px)"; tc.forEach((t, i) => t.style.opacity = (first + i >= a && first + i <= b) ? 1 : .45); }
+      return { cap: k ? `window "${winText(c, j)}" → ${r[j] > 0.005 ? r[j].toFixed(2) : "0"}` : `filter #${f}: one of 64 learned pattern detectors`, obs: at(k, OBS) };
+    } };
+  } });
+
+// ---------- Pooling ----------
+stage({ id: "pool", title: "Max-pooling", color: "#6366f1", model: true,
+  lede: "Max-pooling shortens the sequence: from each pair of neighbouring positions it keeps only the stronger signal.",
+  points: [["Half as long", "33 positions become 17 steps, so the LSTM has less to read."], ["Peaks survive", "If a filter fired strongly anywhere, that strong value is kept."], ["No weights", "Nothing is learned here: it is a fixed rule."]],
+  idea(el) {
+    const a = [0.2, 2.1, 1.4, 0.3, 0.0, 0.5];
+    el.append(h("div", { class: "row", style: { gap: "18px" } }, ...[0, 2, 4].map(i => h("div", { style: { display: "grid", gap: "8px", justifyItems: "center" } },
+      h("div", { class: "row", style: { gap: "6px" } }, kk(a[i].toFixed(1), a[i] >= a[i + 1] ? "#e0e7ff" : "#fff", a[i] >= a[i + 1] ? "#6366f1" : ""), kk(a[i + 1].toFixed(1), a[i + 1] > a[i] ? "#e0e7ff" : "#fff", a[i + 1] > a[i] ? "#6366f1" : "")),
+      h("span", { class: "arrow" }, "↓ max"), kk(Math.max(a[i], a[i + 1]).toFixed(1), "#6366f1", "#6366f1")))),
+      h("div", { class: "note" }, "6 values → 3 values · the 2.1 and 1.4 peaks survive"));
+    el.querySelectorAll(".k").forEach(k => { if (k.style.background === "rgb(99, 102, 241)") k.style.color = "#fff"; });
+  },
+  mount(v, d) {
+    const c = C(d), L = c.slots.length, P = c.pooled[0].length, firstQ = Math.max(0, Math.floor(c.pad / 2) - 1), first = firstQ * 2, n = L - first, cw = cellsWidth(n);
+    v.append(filterPick(d, () => enter(state.page, 0, "run")));
+    const f = state.filter, r = c.conv[f], vmax = Math.max(...r, .01), BH = 160;
+    const g = (cls, ht) => h("div", { class: cls, style: { gridTemplateColumns: `repeat(${n}, ${cw}px)`, height: ht } });
+    const toks = g("cells"), top = g("bars", BH + "px"), bot = g("bars", BH + "px"); top.style.borderBottom = bot.style.borderBottom = "2px solid var(--line)";
+    const tb = [], bb = [];
+    for (let j = first; j < L; j++) { const s = c.slots[j]; toks.append(h("div", { class: "cell", style: { fontSize: cw < 60 ? "13px" : "16px", color: s ? "var(--ink)" : "#94a3b8" } }, s ? s.text : "pad")); tb.push(top.appendChild(h("i", { style: { height: Math.max(2, r[j] / vmax * (BH - 10)) + "px", background: acol(r[j], vmax, "#6366f1") } }))); }
+    for (let q = firstQ; q < P; q++) bb.push(bot.appendChild(h("i", { style: { gridColumn: `span ${Math.min(2, L - 2 * q)}`, height: "0px", margin: "0 10px" } })));
+    v.append(h("div", { style: { display: "grid", gap: "6px" } }, toks, top, h("div", { class: "muted", style: { fontSize: "14px", textAlign: "center" } }, "↓ keep the larger of each pair ↓"), bot));
+    const OBS = [[1, "Each pair keeps only its larger value; the smaller one is dropped."], [P - firstQ, `${L} positions → ${P} steps: half as long, peaks kept.`]];
+    return { n: P - firstQ + 1, show(k) {
+      const q = firstQ + k - 1;
+      tb.forEach((b, i) => { const jj = first + i, pq = Math.floor(jj / 2), win = c.pool_from[f][pq] === jj; b.style.opacity = !k ? 1 : pq === q ? (win ? 1 : .2) : pq < q ? .35 : .85; b.style.background = pq === q && win ? "#312e81" : acol(r[jj], vmax, "#6366f1"); });
+      bb.forEach((b, i) => { const qq = firstQ + i; b.style.height = qq <= q ? Math.max(2, c.pooled[f][qq] / vmax * (BH - 10)) + "px" : "0px"; b.style.background = qq === q ? "#312e81" : acol(c.pooled[f][qq], vmax, "#6366f1"); });
+      const a = r[2 * q], b = r[2 * q + 1];
+      return { cap: !k ? `filter #${f} over ${L} positions` : b == null ? `last position alone → ${a.toFixed(2)}` : `max(${a.toFixed(2)}, ${b.toFixed(2)}) = ${Math.max(a, b).toFixed(2)}`, obs: at(k, OBS) };
+    } };
+  } });
+
+// ---------- LSTM ----------
+stage({ id: "lstm", title: "LSTM", color: "#059669", model: true,
+  lede: "An LSTM reads the sequence one step at a time and carries a memory along. At each step three gates decide how much old memory to keep, how much new information to write, and what to pass on.",
+  points: [["Order matters", "Because it reads left to right, \"not free\" and \"free, not\" can end differently."], ["Gates", "Numbers between 0 (closed) and 1 (open), computed from the current input and the memory; their weights are learned."], ["One summary", "Only the memory after the last step (64 numbers) goes on to the decision."]],
+  idea(el) {
+    const words = ["won", "cash", "prize", "now"], p = [0.30, 0.55, 0.88, 0.93];
+    const cell = (w, i) => h("div", { style: { display: "grid", gap: "6px", justifyItems: "center" } },
+      h("div", { style: { width: "170px", height: "104px", background: "#fff", borderRadius: "12px", border: "2px solid #059669", display: "grid", gridTemplateColumns: "1fr 1fr 1fr", alignItems: "center", justifyItems: "center", position: "relative" } },
+        ...[["forget", "keep"], ["input", "write"], ["output", "show"]].map(([g, t]) => h("div", { style: { display: "grid", justifyItems: "center", fontSize: "12px", color: "var(--muted)" } }, h("div", { style: { width: "26px", height: "26px", borderRadius: "99px", border: "2px solid #059669", background: mix("ffffff", "059669", .3 + .2 * ((i + g.length) % 3)) } }), t))),
+      h("span", { class: "arrow", style: { fontSize: "20px" } }, "↑"), kk(w), h("div", { style: { font: "15px " + MONO, color: p[i] >= .5 ? "var(--spam)" : "var(--ham)" } }, `${Math.round(p[i] * 100)}% spam so far`));
+    const belt = h("div", { style: { position: "relative", display: "flex", gap: "28px", padding: "22px 10px 0" } }, h("div", { style: { position: "absolute", left: 0, right: 0, top: "60px", height: "10px", background: "#6ee7b7", borderRadius: "5px" } }), ...words.map(cell));
+    el.append(h("div", { class: "note" }, "the green belt is the memory, carried from step to step"), belt);
+  },
+  mount(v, d) {
+    const c = C(d), P = c.pooled[0].length, qs = Math.max(0, Math.floor(c.pad / 2) - 1), n = P - qs, cw = cellsWidth(n), LX = 70;
+    const pair = q => [c.slots[2 * q], c.slots[2 * q + 1]].filter(Boolean).map(s => s.text).join(" ") || "pad";
+    const steps = h("div", { class: "cells", style: { gridTemplateColumns: `repeat(${n}, ${cw}px)`, marginLeft: LX + "px" } });
+    const sc = []; for (let q = qs; q < P; q++) sc.push(steps.appendChild(h("div", { class: "cell", style: { fontSize: cw < 70 ? "12px" : "15px", margin: "0 2px", padding: "6px 2px" }, title: pair(q) }, pair(q))));
+    const mem = h("div", { class: "grid8" }), mc = Array.from({ length: 64 }, () => mem.appendChild(h("div", { style: { background: "#fff", border: "1px solid var(--line)" } })));
+    const meter = (lab, col) => { const i = h("i", { style: { width: "0%", background: col } }), b = h("b", { style: { fontFamily: MONO } }); return [h("div", { class: "meter" }, h("span", {}, lab), h("div", { class: "bar" }, i), b), i, b]; };
+    const [fm, fi, fb] = meter("keeps old memory", "#065f46"), [im, ii, ib] = meter("writes new info", "#34d399");
+    const W = LX + n * cw, H = 240, [cv, x] = canvas(W, H);
+    v.append(steps, h("div", { style: { display: "flex", gap: "50px", alignItems: "center" } }, h("div", { style: { display: "grid", gap: "6px", justifyItems: "center" } }, mem, h("span", { class: "muted", style: { fontSize: "14px" } }, "memory · 64 numbers")), h("div", { style: { display: "grid", gap: "14px" } }, fm, im)), cv);
+    const r = c.readout, avg = a => a.reduce((s, v) => s + v, 0) / a.length;
+    let jump = qs + 1, big = 0; for (let q = qs + 1; q < P; q++) { const dd = Math.abs(r[q] - r[q - 1]); if (dd > big) { big = dd; jump = q; } }
+    const cross = (() => { for (let q = qs + 1; q < P; q++) if ((r[q] >= .5) !== (r[q - 1] >= .5)) return q; return null; })();
+    function chart(q) { const X = k => LX + (k - qs + .5) * cw, Y = p => 30 + (1 - p) * (H - 48);
+      x.clearRect(0, 0, W, H); x.fillStyle = "rgba(225,29,72,.07)"; x.fillRect(LX, 30, W - LX, (H - 48) / 2); x.fillStyle = "rgba(37,99,235,.07)"; x.fillRect(LX, 30 + (H - 48) / 2, W - LX, (H - 48) / 2);
+      x.font = "14px " + MONO; x.fillStyle = "#64748b"; x.fillText("spam", 8, 44); x.fillText("ham", 8, H - 22); x.fillText("50%", 8, Y(.5) + 5);
+      x.setLineDash([5, 5]); x.strokeStyle = "#94a3b8"; x.beginPath(); x.moveTo(LX, Y(.5)); x.lineTo(W, Y(.5)); x.stroke(); x.setLineDash([]);
+      if (q < qs) return;
+      x.strokeStyle = "#059669"; x.lineWidth = 3; x.beginPath(); for (let k = qs; k <= q; k++) k === qs ? x.moveTo(X(k), Y(r[k])) : x.lineTo(X(k), Y(r[k])); x.stroke();
+      for (let k = qs; k <= q; k++) { x.fillStyle = pcol(r[k]); x.beginPath(); x.arc(X(k), Y(r[k]), k === q ? 9 : 5, 0, 7); x.fill(); x.strokeStyle = "#0f172a"; x.lineWidth = 1.5; x.stroke(); }
+      x.font = "600 18px " + MONO; x.fillStyle = "#0f172a"; x.fillText(pct(r[q]), Math.min(W - 80, X(q) + 14), r[q] > .8 ? Y(r[q]) + 26 : Y(r[q]) - 12); }
+    const OBS = [[1, "Memory starts empty and is rewritten at every step."], [cross != null ? cross - qs + 1 : null, `It crosses 50% when it reads "${cross != null ? pair(cross) : ""}".`], [jump - qs + 1, `Biggest change: "${pair(jump)}" moves it from ${pct(r[jump - 1])} to ${pct(r[jump])}.`], [n, `After the last step: ${pct(r[P - 1])}. Only this final memory goes on.`]];
+    return { n: n + 1, show(k) {
+      const q = qs + k - 1;
+      sc.forEach((s, i) => { s.style.background = qs + i === q ? "#059669" : qs + i < q ? "#d1fae5" : "transparent"; s.style.color = qs + i === q ? "#fff" : qs + i < q ? "var(--ink)" : "#94a3b8"; });
+      mc.forEach((m, i) => m.style.background = k ? dcol(c.lstm.hidden[q][i], .6) : "#fff");
+      const fg = k ? avg(c.lstm.forget[q]) : 0, ig = k ? avg(c.lstm.input[q]) : 0;
+      fi.style.width = fg * 100 + "%"; ii.style.width = ig * 100 + "%"; fb.textContent = k ? Math.round(fg * 100) + "%" : ""; ib.textContent = k ? Math.round(ig * 100) + "%" : "";
+      chart(q);
+      return { cap: k ? `reads "${pair(q)}" → if the SMS ended here: ${pct(r[q])} spam` : "the LSTM reads the pooled steps from left to right", obs: at(k, OBS) };
+    } };
+  } });
+
+// ---------- Decision ----------
+stage({ id: "decision", title: "Decision", color: "#e11d48", model: true,
+  lede: "The final memory is turned into one number by a weighted sum, and the sigmoid function squashes that number into a probability.",
+  points: [["Weighted sum", "z = w₁·h₁ + … + w₆₄·h₆₄ + b. Each memory number pushes toward spam (+) or ham (−)."], ["Sigmoid", "σ(z) = 1 / (1 + e⁻ᶻ) maps any number to 0…1."], ["Threshold", "z > 0 ⇔ P > 50% ⇔ spam."]],
+  idea(el) {
+    el.append(h("div", { class: "row" }, kk("h₁ … h₆₄", "#fff"), arrow(), kk("× w, + b", "#ffe4e6", "#e11d48"), arrow(), kk("z = +2.3"), arrow(), kk("σ", "#ffe4e6", "#e11d48"), arrow(), kk("91% spam", "#e11d48", "#e11d48")), sigmoidPlot(2.3, 520, 240));
+    el.querySelectorAll(".k")[4].style.color = "#fff";
+  },
+  mount(v, d) {
+    const c = C(d), hid = c.lstm.hidden[c.lstm.hidden.length - 1], push = c.neuron_push, sum = c.logit - c.out_bias, bx = h("div", { class: "viz" }); v.append(bx);
+    const pos = push.filter(p => p > 0).length;
+    const OBS = [[1, `${pos} of 64 memory numbers push toward spam, ${64 - pos} toward ham.`], [2, `Weighted sum ${fx(sum)}, plus bias ${fx(c.out_bias)} → z = ${fx(c.logit)}.`], [3, `σ(${fx(c.logit)}) = ${pct(c.prob)}.`], [4, `${pct(c.prob)} ${c.prob >= .5 ? "≥" : "<"} 50% → ${c.prob >= .5 ? "SPAM" : "HAM"}.`]];
+    return { n: 5, show(k) {
+      bx.replaceChildren();
+      if (k === 0) bx.append(h("div", { class: "grid8" }, hid.map(x => h("div", { style: { background: dcol(x, .6) } }))));
+      if (k === 1) { const W = Math.min(VW(), 1100), H = 280, [cv, x] = canvas(W, H), sorted = push.slice().sort((a, b) => b - a), mx = Math.max(...push.map(Math.abs)), bw = W / 64;
+        tween(900, t => { x.clearRect(0, 0, W, H); x.strokeStyle = "#cbd5e1"; x.beginPath(); x.moveTo(0, H / 2); x.lineTo(W, H / 2); x.stroke();
+          sorted.forEach((p, i) => { const hh = p / mx * (H / 2 - 20) * t; x.fillStyle = p > 0 ? "#e11d48" : "#2563eb"; x.fillRect(i * bw + 1, H / 2 - Math.max(0, hh), bw - 2, Math.abs(hh)); });
+          x.font = "14px " + MONO; x.fillStyle = "#e11d48"; x.fillText("↑ toward spam", 4, 16); x.fillStyle = "#2563eb"; x.fillText("↓ toward ham", W - 130, H - 4); }); bx.append(cv); }
+      if (k === 2) bx.append(numberLine([[0, sum, "Σ 64 pushes"], [sum, c.logit, "bias"]], c.logit));
+      if (k === 3) bx.append(sigmoidPlot(c.logit));
+      if (k === 4) bx.append(stamp(c.prob));
+      return { cap: ["the final memory: 64 numbers", "each number × its learned weight = a push (sorted)", `z = ${fx(c.logit)}`, `σ(z) = ${pct(c.prob)}`, "the verdict"][k], obs: at(k, OBS) };
+    } };
+  } });
+function numberLine(segs, end) {
+  const W = Math.min(VW(), 1100), lo = Math.min(-2, ...segs.flatMap(s => [s[0], s[1]])) - 1, hi = Math.max(2, ...segs.flatMap(s => [s[0], s[1]])) + 1;
+  const RH = 34, H = 70 + segs.length * RH, [cv, x] = canvas(W, H), X = v => 30 + (v - lo) / (hi - lo) * (W - 300);
+  let shown = 0;
+  function draw() { x.clearRect(0, 0, W, H); x.fillStyle = "rgba(37,99,235,.07)"; x.fillRect(30, 0, X(0) - 30, H - 34); x.fillStyle = "rgba(225,29,72,.07)"; x.fillRect(X(0), 0, X(hi) - X(0), H - 34);
+    x.strokeStyle = "#94a3b8"; x.lineWidth = 1; x.beginPath(); x.moveTo(30, H - 34); x.lineTo(X(hi), H - 34); x.stroke(); x.font = "14px " + MONO; x.fillStyle = "#64748b";
+    for (let t = Math.ceil(lo); t <= hi; t++) if (t % 2 === 0) { x.fillText(String(t), X(t) - 6, H - 14); x.beginPath(); x.moveTo(X(t), H - 38); x.lineTo(X(t), H - 30); x.stroke(); }
+    x.fillStyle = "#2563eb"; x.fillText("← ham", 34, H - 40); x.fillStyle = "#e11d48"; x.fillText("spam →", X(hi) - 66, H - 40);
+    x.strokeStyle = "#0f172a"; x.setLineDash([3, 4]); x.beginPath(); x.moveTo(X(0), 0); x.lineTo(X(0), H - 34); x.stroke(); x.setLineDash([]);
+    segs.slice(0, shown).forEach(([a, b, lab], i) => { const y = 14 + i * RH, col = b >= a ? "#e11d48" : "#2563eb"; x.strokeStyle = col; x.fillStyle = col; x.lineWidth = 6; x.beginPath(); x.moveTo(X(a), y + 8); x.lineTo(X(b), y + 8); x.stroke();
+      x.beginPath(); const dir = b >= a ? 1 : -1; x.moveTo(X(b) + dir * 8, y + 8); x.lineTo(X(b) - dir * 2, y); x.lineTo(X(b) - dir * 2, y + 16); x.fill();
+      x.font = "15px " + MONO; x.fillStyle = "#0f172a"; x.fillText(lab, Math.max(X(a), X(b)) + 16, y + 13); });
+    if (shown >= segs.length) { x.fillStyle = pcol(sig(end)); x.beginPath(); x.arc(X(end), H - 34, 9, 0, 7); x.fill(); x.strokeStyle = "#0f172a"; x.lineWidth = 2; x.stroke(); } }
+  (function step() { draw(); if (shown < segs.length) { shown++; later(step, 240); } })();
+  return cv;
+}
+function sigmoidPlot(z, W = 620, H = 300) {
+  const [cv, x] = canvas(W, H), X = v => 40 + (v + 10) / 20 * (W - 70), Y = p => H - 30 - p * (H - 60);
+  tween(1000, t => { x.clearRect(0, 0, W, H); x.strokeStyle = "#e2e8f0"; x.lineWidth = 1; x.beginPath(); x.moveTo(40, Y(.5)); x.lineTo(W - 30, Y(.5)); x.moveTo(X(0), 20); x.lineTo(X(0), H - 30); x.stroke();
+    x.strokeStyle = "#0f172a"; x.lineWidth = 3; x.beginPath(); for (let v = -10; v <= 10; v += .1) v === -10 ? x.moveTo(X(v), Y(sig(v))) : x.lineTo(X(v), Y(sig(v))); x.stroke();
+    const zc = Math.max(-10, Math.min(10, z)) * t; x.strokeStyle = "#e11d48"; x.setLineDash([4, 4]); x.beginPath(); x.moveTo(X(zc), H - 30); x.lineTo(X(zc), Y(sig(zc))); x.lineTo(40, Y(sig(zc))); x.stroke(); x.setLineDash([]);
+    x.fillStyle = pcol(sig(zc)); x.beginPath(); x.arc(X(zc), Y(sig(zc)), 10, 0, 7); x.fill(); x.strokeStyle = "#0f172a"; x.lineWidth = 2; x.stroke();
+    x.font = "15px " + MONO; x.fillStyle = "#64748b"; x.fillText("0%", 8, Y(0) + 5); x.fillText("100%", 0, Y(1) + 5); x.fillText("50%", 4, Y(.5) + 5); x.fillText("z →", W - 50, H - 8); });
+  return cv;
+}
+
+// ---------- Naive Bayes ----------
+stage({ id: "nb", title: "Naive Bayes", color: "#0891b2",
+  lede: "Naive Bayes asks, for every word: how much more often does it appear in spam than in ham? It starts from how common spam is, then adds up that evidence word by word.",
+  points: [["Bayes' rule in log-odds", "score = log P(spam)/P(ham) + Σ log P(word|spam)/P(word|ham), weighted by TF-IDF."], ["Naive", "It treats words as independent and ignores their order completely."], ["Extension 3", "Training is counting: 0.17 s, against 4.5 s for the CNN-LSTM."]],
+  idea(el) {
+    const r = w => Math.round(Math.exp(F.nb_weights[w]));
+    el.append(h("div", { class: "row" }, h("div", { class: "box", style: { borderColor: "#0891b2" } }, h("b", {}, "start: spam is rare"), h("small", {}, "12% of training SMS → leaning ham")), arrow("+"),
+        h("div", { class: "box", style: { borderColor: "#e11d48" } }, h("b", {}, `"prize": ${r("prize")}× more in spam`), h("small", {}, "strong push toward spam")), arrow("+"),
+        h("div", { class: "box", style: { borderColor: "#2563eb" } }, h("b", {}, `"tonight": ${Math.round(1 / Math.exp(F.nb_weights.tonight))}× more in ham`), h("small", {}, "push toward ham")), arrow("="), box("total score", "→ σ → P(spam)", "#0891b2")),
+      h("div", { class: "row" }, kk("pr1ze"), arrow(), kk("never seen → adds 0", "#f1f5f9"), h("span", { class: "note" }, "this is how obfuscation fools it")));
+  },
+  mount(v, d) {
+    const nb = d.nb, feats = nb.features.slice(0, 7), rest = nb.features.slice(7), restSum = rest.reduce((s, f) => s + f.contribution, 0);
+    const segs = [[0, nb.prior_logit, `prior ${fx(nb.prior_logit)} (spam is rare)`]]; let cur = nb.prior_logit;
+    feats.forEach(f => { segs.push([cur, cur + f.contribution, `"${f.feature}" ${fx(f.contribution)}`]); cur += f.contribution; });
+    if (rest.length) { segs.push([cur, cur + restSum, `${rest.length} smaller ${fx(restSum)}`]); cur += restSum; }
+    const nSeg = segs.length, bx = h("div", { class: "viz" }), txt = h("div", { class: "bigtext", style: { fontSize: "22px" } }); v.append(txt, bx);
+    const contrib = Object.fromEntries(nb.features.filter(f => !f.bigram).map(f => [f.feature, f.contribution])), ntoks = d.tokens.naive_bayes.tokens;
+    const OBS = [[0, `Start at the prior ${fx(nb.prior_logit)}: before reading anything, ham is more likely.`], [1, feats[0] ? `Strongest evidence: "${feats[0].feature}" ${fx(feats[0].contribution)}.` : "No known words."], [feats.some(f => f.bigram) ? 1 + feats.findIndex(f => f.bigram) : null, "Word pairs count too (\"to claim\"): TF-IDF uses 1- and 2-word features."], [nSeg, nb.unknown.length ? `Never-seen words add nothing: ${nb.unknown.slice(0, 4).join(", ")}.` : "Every word here was seen in training."], [nSeg + 1, `Naive Bayes: ${pct(nb.prob)} → ${nb.prob >= .5 ? "SPAM" : "HAM"}.`]];
+    return { n: nSeg + 2, show(k) {
+      const added = new Set(feats.slice(0, Math.max(0, k)).flatMap(f => f.feature.split(" "))); if (k > feats.length) Object.keys(contrib).forEach(w => added.add(w));
+      const out = []; let last = 0;
+      ntoks.forEach(t => { if (t.start > last) out.push(d.text.slice(last, t.start)); const on = added.has(t.text), unk = t.known === false && k >= nSeg;
+        out.push(h("span", { style: { background: on ? dcol(contrib[t.text] ?? 0, 1) : "", borderRadius: "4px", textDecoration: unk ? "line-through" : "", color: unk ? "#94a3b8" : "" } }, d.text.slice(t.start, t.end))); last = t.end; });
+      out.push(d.text.slice(last)); txt.replaceChildren(...out); bx.replaceChildren();
+      if (k < nSeg) { bx.append(numberLine(segs.slice(0, k + 1), segs[k][1])); return { cap: k ? `${segs[k][2]} → score ${fx(segs[k][1])}` : "start from the prior", obs: at(k, OBS) }; }
+      if (k === nSeg) { bx.append(sigmoidPlot(nb.logit)); return { cap: `σ(${fx(nb.logit)}) = ${pct(nb.prob)}`, obs: at(k, OBS) }; }
+      bx.append(stamp(nb.prob)); return { cap: "the Naive Bayes verdict", obs: at(k, OBS) };
+    } };
+  } });
+
+// ---------- Obfuscation ----------
+stage({ id: "attack", title: "Obfuscation", color: "#db2777",
+  lede: "Spammers disguise trigger words so filters miss them while humans still read them. The brief's first extension: measure how much each model suffers.",
+  points: [["Five attacks", "Swap letters, leetspeak, separators, dropped vowels, look-alike characters."], ["Strength", "We attack 10% to 75% of the words of every test SMS, with a fixed seed."], ["Defence", "\"+ aug.\": also train on attacked copies, so the model has seen disguises."]],
+  idea(el) {
+    const rows = [["swap", "pirze"], ["leetspeak", "pr1z3"], ["separator", "p.r.i.z.e"], ["drop vowels", "prz"], ["look-alike", "prіze  (Cyrillic і)"]];
+    el.append(h("div", { style: { display: "grid", gridTemplateColumns: "180px 50px 260px", gap: "8px 12px", alignItems: "center" } }, ...rows.flatMap(([t, w]) => [h("span", { style: { fontWeight: 600, color: "#db2777" } }, t), kk("prize"), kk(w, "#fce7f3", "#db2777")])),
+      h("div", { class: "note" }, "a human reads all five as \"prize\" · a word vocabulary sees five unknown words"));
+  },
+  mount(v, d) {
+    const a = d.sim ? d : getData(F.presets["Clear spam"].text), b = d.sim ? getData(leet(state.text)) : getData(F.presets["Obfuscated spam"].text);
+    const hl = t => t.split(/(\S+)/).map(w => /[a-z]/i.test(w) && /[0-9]|\.[a-z]/i.test(w) ? h("span", {}, ...[...w].map(ch => /[0-9.]/.test(ch) ? h("span", { style: { background: "#fbcfe8", borderRadius: "3px" } }, ch) : ch)) : w);
+    const L = h("div", { style: { display: "grid", gap: "14px", justifyItems: "center" } }), R = h("div", { style: { display: "grid", gap: "14px", justifyItems: "center" } }); v.append(h("div", { class: "two" }, L, R));
+    const base = ["naive_bayes", "cnn_lstm_word", "cnn_lstm_bpe"], aug = ["naive_bayes_aug", "cnn_lstm_word_aug", "cnn_lstm_bpe_aug"];
+    const gs = (dd, ms) => h("div", { class: "gauges" }, ms.map((m, i) => gauge(NAMES[m], dd.predict[m][0], i * 150, true)));
+    const bp = m => b.predict[m][0];
+    const OBS = [[1, "Look-alike characters: 0 for o, 4 for a, 3 for e, 1 for i, dots between letters."], [2, `Word model: ${pct(bp("cnn_lstm_word"))}: its key words became [UNK].`], [2, `BPE: ${pct(bp("cnn_lstm_bpe"))}: the pieces of "pr1ze" are still known.`], [2, `Naive Bayes: ${pct(bp("naive_bayes"))}: unknown words add nothing.`], [3, "One message is an anecdote: Results measures this on 1,032 test SMS."]];
+    return { n: 4, show(k) {
+      L.replaceChildren(h("h3", {}, "normal spam"), h("div", { class: "bubble", style: { fontSize: "18px" } }, a.text), gs(a, k >= 3 ? aug : base));
+      R.replaceChildren(h("h3", {}, "disguised spam"));
+      if (k >= 1) R.append(h("div", { class: "bubble", style: { fontSize: "18px", animation: "pop .4s both" } }, ...hl(b.text)));
+      if (k >= 2) R.append(gs(b, k >= 3 ? aug : base));
+      return { cap: ["all three models catch a normal spam", "the same kind of offer, disguised", "the disguised version, scored", "models also trained on disguised copies"][k], obs: at(k, OBS) };
+    } };
+  } });
+
+// ---------- Results ----------
+stage({ id: "results", title: "Results", color: "#16a34a",
+  lede: "We score every model on the same 1,032 held-out SMS, three times with different seeds, first clean and then with more and more words disguised.",
+  points: [["Precision", "Of the SMS flagged as spam, how many really were spam."], ["Recall", "Of all the real spam, how much was caught."], ["F1", "One number that is high only when both are high (their harmonic mean)."]],
+  idea(el) {
+    const cellB = (t, s, bg) => h("div", { style: { background: bg, borderRadius: "10px", padding: "12px", textAlign: "center", width: "190px" } }, h("b", {}, t), h("div", { style: { fontSize: "14px" } }, s));
+    el.append(h("div", { style: { display: "grid", gridTemplateColumns: "110px 190px 190px", gap: "8px", alignItems: "center" } },
+        h("span"), h("b", { style: { textAlign: "center" } }, "really spam"), h("b", { style: { textAlign: "center" } }, "really ham"),
+        h("b", {}, "flagged spam"), cellB("TP", "caught", "#bbf7d0"), cellB("FP", "false alarm", "#fecaca"),
+        h("b", {}, "let through"), cellB("FN", "missed spam", "#fed7aa"), cellB("TN", "correctly ignored", "#e2e8f0")),
+      h("div", { class: "row", style: { font: "18px " + MONO } }, kk("precision = TP / (TP + FP)"), kk("recall = TP / (TP + FN)")));
+  },
+  mount(v) {
+    const V = F.results.variants, S = F.results.strengths, base = ["naive_bayes", "cnn_lstm_word", "cnn_lstm_bpe"], aug = ["naive_bayes_aug", "cnn_lstm_word_aug", "cnn_lstm_bpe_aug"];
+    const COL = { naive_bayes: "#0891b2", cnn_lstm_word: "#d97706", cnn_lstm_bpe: "#7c3aed", naive_bayes_aug: "#0891b2", cnn_lstm_word_aug: "#d97706", cnn_lstm_bpe_aug: "#7c3aed" };
+    const met = (m, s, k = "f1") => V[m].robustness.find(r => r.strength === s).metrics[k].mean;
+    const W = Math.min(VW(), 1150), H = 440, [cv, x] = canvas(W, H), l = 60, rr = 240, b = 50, t = 16;
+    const X = s => l + s / .75 * (W - l - rr), Y = f => t + (1 - (f - .35) / .65) * (H - t - b);
+    const bars = h("div", { class: "gauges" });
+    v.append(cv, bars);
+    function draw(upto, showAug) {
+      x.clearRect(0, 0, W, H); x.font = "15px " + MONO; x.strokeStyle = "#e2e8f0"; x.lineWidth = 1; x.fillStyle = "#64748b";
+      for (const f of [.4, .5, .6, .7, .8, .9, 1]) { x.beginPath(); x.moveTo(l, Y(f)); x.lineTo(W - rr, Y(f)); x.stroke(); x.fillText(f.toFixed(1), 14, Y(f) + 5); }
+      S.forEach(s => x.fillText(Math.round(s * 100) + "%", X(s) - 14, H - 24)); x.fillText("share of words disguised →", W - rr - 270, H - 4); x.fillText("F1", 14, t + 2);
+      const line = (m, n, dash) => { const pts = S.slice(0, n + 1).map(s => [X(s), Y(met(m, s))]); x.strokeStyle = COL[m]; x.lineWidth = 3.5; x.setLineDash(dash ? [7, 6] : []); x.beginPath(); pts.forEach(([a, c], i) => i ? x.lineTo(a, c) : x.moveTo(a, c)); x.stroke(); x.setLineDash([]);
+        pts.forEach(([a, c]) => { x.fillStyle = COL[m]; x.beginPath(); x.arc(a, c, 5, 0, 7); x.fill(); });
+        if (n === S.length - 1) { const [a, c] = pts[pts.length - 1]; x.font = "15px " + SANS; x.fillStyle = COL[m]; x.fillText(`${NAMES[m]} ${met(m, S[n]).toFixed(2)}`, a + 12, c + 5); } };
+      base.forEach(m => line(m, upto, false)); if (showAug) aug.forEach(m => line(m, S.length - 1, true));
+    }
+    const n = S.length + 2;
+    const OBS = [[0, `Clean test: Naive Bayes F1 ${met("naive_bayes", 0).toFixed(2)}, CNN-LSTM words ${met("cnn_lstm_word", 0).toFixed(2)}, BPE ${met("cnn_lstm_bpe", 0).toFixed(2)}.`],
+      [S.indexOf(.5), `At 50% disguised: Naive Bayes ${met("naive_bayes", .5).toFixed(2)}, words ${met("cnn_lstm_word", .5).toFixed(2)}, BPE ${met("cnn_lstm_bpe", .5).toFixed(2)}.`],
+      [S.length, `Training on disguised copies: BPE ${met("cnn_lstm_bpe", .5).toFixed(2)} → ${met("cnn_lstm_bpe_aug", .5).toFixed(2)} at 50%.`],
+      [S.length + 1, `BPE still catches ${Math.round(met("cnn_lstm_bpe", .5, "recall") * 100)}% of spam at 50%; its precision falls to ${Math.round(met("cnn_lstm_bpe", .5, "precision") * 100)}%: it raises false alarms on disguised ham.`]];
+    return { n, show(k) {
+      bars.replaceChildren(); cv.style.display = "";
+      if (k <= S.length) { draw(Math.min(k, S.length - 1), k === S.length); const s = S[Math.min(k, S.length - 1)];
+        return { cap: k === S.length ? "dashed: the same models trained with disguised copies" : `${Math.round(s * 100)}% of words disguised`, obs: at(k, OBS) }; }
+      cv.style.display = "none";
+      base.forEach((m, i) => { bars.append(h("div", { style: { fontWeight: 600, marginTop: i ? "10px" : 0 } }, NAMES[m] + " at 50% disguised"), gauge("precision", met(m, .5, "precision"), i * 200, true), gauge("recall", met(m, .5, "recall"), i * 200 + 100, true)); });
+      bars.querySelectorAll(".bar i").forEach(i => i.style.background = "#16a34a"); bars.querySelectorAll(".gauge b").forEach(b => b.style.color = "var(--ink)"); bars.querySelectorAll(".bar").forEach(b => b.classList.add("nomid"));
+      return { cap: "why does BPE's F1 drop? precision vs recall", obs: at(k, OBS) };
+    } };
+  } });
+
+// =====================================================================================
+// shell
+// =====================================================================================
+const variant = () => new URLSearchParams(location.search).get("variant") === "B" ? "B" : "A";
+let cur = null, playing = null;
+function goStage(id) { const i = STAGES.findIndex(s => s.id === id); if (i >= 0) enter(i, 0, "idea"); }
+function enter(i, k = 0, mode = state.mode) {
+  clearTimers(); stop(); state.page = Math.max(0, Math.min(STAGES.length - 1, i)); state.mode = mode;
+  const s = STAGES[state.page], d = D();
+  document.documentElement.style.setProperty("--acc", s.color); document.documentElement.style.setProperty("--acc-bg", mix("ffffff", s.color.slice(1), .09));
+  const app = $("#app"); app.replaceChildren();
+  const tabs = h("div", { class: "tabs" }, STAGES.map((t, j) => h("button", { class: j === state.page ? "on" : "", style: j === state.page ? { background: t.color } : {}, onclick: () => enter(j, 0, "idea") }, h("i", { style: { background: j === state.page ? "#fff" : t.color } }), t.title)));
+  const sel = h("select", { onchange: e => { state.text = F.presets[e.target.value]?.text ?? state.text; enter(state.page, 0); } }, ...PRESETS.map(p => h("option", { value: p, selected: d.preset === p ? true : null }, p)), d.preset ? "" : h("option", { selected: true }, "your text"));
+  const seg = h("div", { class: "seg", style: { opacity: s.model ? 1 : .35 } }, [["cnn_lstm_word", "words"], ["cnn_lstm_bpe", "BPE"]].map(([m, t]) => h("button", { class: state.model === m ? "on" : "", onclick: () => { state.model = m; enter(state.page, 0); } }, t)));
+  app.append(h("header", {}, h("span", { class: "brand" }, "SMS Spam Detection"), tabs, h("span", { class: "sp" }), d.sim ? h("span", { class: "tag" }, "simulated") : "", sel, seg));
+  const main = h("main", {}, h("div", { class: "kicker" }, s.model ? `CNN-LSTM · ${M() === "cnn_lstm_word" ? "word tokens" : "BPE sub-words"}` : s.id === "nb" ? "the baseline" : "spam detection"), h("h1", {}, s.title));
+  app.append(main);
+  const ideaEl = h("div", { class: "idea" }, h("p", { class: "lede" }, s.lede), (() => { const dg = h("div", { class: "diagram" }); s.idea(dg); return dg; })(), h("div", { class: "points" }, s.points.map(([t, x]) => h("div", { class: "point" }, h("b", {}, t), x))));
+  const runEl = h("div", { class: "run" }); const view = h("div", { class: "viz" }), cap = h("div", { class: "caption" }), board = h("div", { class: "board" });
+  runEl.append(view, cap, board);
+  if (variant() === "A") {
+    main.append(h("div", { class: "modes" }, h("button", { class: mode === "idea" ? "on" : "", onclick: () => enter(state.page, 0, "idea") }, "The idea"), h("button", { class: mode === "run" ? "on" : "", onclick: () => enter(state.page, 0, "run") }, "Run it")));
+    if (mode === "idea") { main.append(ideaEl, h("button", { class: "runbtn", onclick: () => enter(state.page, 0, "run") }, "Run it ▶")); cur = null; switcher(); return; }
+    main.append(runEl);
+  } else { main.append(ideaEl, h("div", { class: "sectionhead" }, "Run it"), runEl); state.mode = "run"; }
+  cur = s.mount(view, d); cur.cap = cap; cur.board = board;
+  const n = h("span", { class: "n" }), pb = h("button", { class: "btn", onclick: () => playing ? stop() : play() }, "▶▶ play");
+  app.append(h("div", { class: "ctrl" }, h("button", { class: "btn", title: "restart", onclick: () => setK(0) }, "⟲"), h("button", { class: "btn", onclick: back }, "◀"), n, h("button", { class: "btn go", onclick: next }, "step ▶"), pb));
+  cur.n_el = n; cur.pb = pb; setK(Math.min(k, cur.n - 1)); switcher();
+}
+function setK(k) {
+  clearTimers(); state.k = Math.max(0, Math.min(cur.n - 1, k)); const r = cur.show(state.k) || {};
+  cur.cap.textContent = r.cap || ""; cur.n_el.textContent = `${state.k + 1} / ${cur.n}`;
+  const obs = (r.obs || []).filter(Boolean), had = cur.board.children.length;
+  cur.board.replaceChildren(...obs.map((t, i) => h("div", { class: "obs", style: { animation: i < had ? "none" : "" } }, h("small", {}, "observed"), t)));
+}
+function next() { if (!cur) return enter(state.page, 0, "run"); if (state.k < cur.n - 1) setK(state.k + 1); else if (state.page < STAGES.length - 1) enter(state.page + 1, 0, "idea"); }
+function back() { if (!cur) { if (state.page > 0) enter(state.page - 1, 999, "run"); return; } if (state.k > 0) setK(state.k - 1); else if (variant() === "A") enter(state.page, 0, "idea"); else if (state.page > 0) enter(state.page - 1, 999, "run"); }
+function play() { if (!cur) return; if (state.k >= cur.n - 1) setK(0); playing = setInterval(() => { if (state.k >= cur.n - 1) return stop(); setK(state.k + 1); }, 1200); cur.pb.textContent = "❚❚ pause"; }
+function stop() { if (playing) clearInterval(playing); playing = null; if (cur && cur.pb) cur.pb.textContent = "▶▶ play"; }
+function switcher() {
+  $("#switch").replaceChildren(h("span", {}, "PROTOTYPE"), ...[["A", "Idea / Run tabs"], ["B", "Idea above Run"]].map(([k, n]) => h("button", { class: k === variant() ? "on" : "", onclick: () => { history.replaceState(null, "", "?variant=" + k); enter(state.page, 0, "idea"); } }, `${k} · ${n}`)), h("span", {}, "V"));
+}
+addEventListener("keydown", e => {
+  if (/TEXTAREA|INPUT|SELECT/.test(document.activeElement.tagName)) return;
+  if (["ArrowRight", " ", "PageDown"].includes(e.key)) { e.preventDefault(); next(); }
+  else if (["ArrowLeft", "PageUp"].includes(e.key)) { e.preventDefault(); back(); }
+  else if (e.key === "p") playing ? stop() : play();
+  else if (e.key === "v") $("#switch button:not(.on)").click();
+});
+const q0 = new URLSearchParams(location.search);
+if (q0.get("model") === "bpe") state.model = "cnn_lstm_bpe";
+{ const i = STAGES.findIndex(s => s.id === q0.get("stage")); enter(i < 0 ? 0 : i, +(q0.get("k") || 0), q0.get("mode") || "idea"); }
+</script>
+</body>
+</html>

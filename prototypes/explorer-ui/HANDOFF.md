@@ -1,0 +1,156 @@
+# Handoff: polish the LaTeX-paper explorer (SMS spam detection, project 4.6)
+
+## Where things stand
+
+The user picked a design after six prototype rounds. The winner is **round 6, variant A ("Article")**:
+
+- File: `C:\Users\Administrator\Desktop\home-repo\spam-detection\prototypes\explorer-ui\paper.html`
+- Open it with `?variant=A`.
+- It loads `fixture.js` from the same folder.
+
+The user's words: "I like this last LaTeX idea, I also like the A variant better, but we should polish it a lot,
+content-wise and appearance-wise … I like the main idea of how you organized it inside the LaTeX presentation."
+
+**Keep:**
+- **Look:** the paper look and the fixed 16:9 page that scales to fill the screen.
+- **Page order:** a title page (title, abstract and architecture figure), then one section per page.
+- **Page anatomy:** heading, short paragraph, one numbered equation, one interactive figure, caption, and a live
+  *Observation.* line that changes with interaction.
+
+**Drop:** variant B (Spread).
+
+The full history of the rounds and verdicts is in
+`C:\Users\Administrator\Desktop\home-repo\.scratch\sms-spam-detection\issues\10-visual-explorer.md`. Its status is
+now `ready-for-agent`; read it first. Earlier rounds sit in the same prototype folder (`index.html`, `pipeline.html`,
+`slides.html`, `lessons.html`, `present.html`). They are useful only to see what the user rejected.
+
+**Audience:** the user presents this fullscreen to university professors, with nothing else on screen, in the
+course's 15-minute presentation. The user is not a deep-learning expert, so the pages must teach clearly.
+
+## The user's standing preferences (collected over the rounds)
+
+- **Formal, not playful:** no game look, and no admin-dashboard or "X-ray" look.
+- **No clutter:** no coloured dots or circles in the navigation, and no stage numbers like 1, 2, 3 in the navigation.
+  Figure and equation numbers are fine because they are part of the paper look.
+- **Amount of text:** round 4 had too much and round 5 had too little. Round 6's level (a 2–3 sentence paragraph plus
+  an observation line) is close to right.
+- **Observations persist:** keep them on screen, not as fading pop-ups.
+- **Animations run once:** never loop them. They run on demand ("slide once" / "read once"), and you must be able to
+  get the final state at once.
+- **One message through every stage:** follow the same message from start to finish; the user can switch it.
+- **One tokenizer for the walkthrough:** use whole words. Sub-words (BPE) appear only where they matter, on the
+  robustness and results pages.
+- **Useful for learning:** every figure must help a human understand. Cut anything decorative.
+- **No student names anywhere in the UI:** the repo is public. Also never put the user's name or email in
+  external requests.
+- **Ask only real decisions:** no quiz or "grill" questions. Keep an assumptions ledger.
+
+## Polish backlog (the next session's job)
+
+### Appearance
+
+1. **Real LaTeX font.**
+   - The page uses Palatino as a fallback, because downloading Computer Modern failed: the jsdelivr paths for
+     `dreampulse/computer-modern-web-font` returned 404, and no npm package was found.
+   - Get Latin Modern or CMU Serif (regular, italic, bold, bold italic, typewriter) as woff/woff2 files.
+     Possible sources: GUST/CTAN `lm` fonts, converted with `fonttools`, or the CMU fonts from CTAN `cm-unicode`.
+   - Bundle them next to the page so it works offline. Check the licence (the GUST Font License is fine).
+2. **Real equations.**
+   - Today's equations are hand-built HTML (`<var>`, `<sub>`, Unicode), and the result is uneven.
+   - Better: bundle KaTeX locally (CSS, JS and fonts; no CDN at presentation time) and write the equations in LaTeX.
+     The KaTeX fonts also give the right maths look.
+3. **Figure quality pass in TikZ / pgfplots style.**
+   - Use the same line weights, arrowheads, font sizes and hatching on every figure.
+   - The robustness plot's legend collides with the x-axis label; move it to a framed legend inside the axes, as
+     pgfplots does.
+   - Token labels are truncated ("been select…", "090617…"). Use rotated labels or a smaller font instead.
+   - Leave the convolution value label clear of the arrow.
+4. **Layout.**
+   - Make use of the page height consistently: some pages leave empty bands, as Results and Tokenization do.
+   - Try every page with all 4 preset messages, because only "Clear spam" was checked visually. "Obfuscated spam" has
+     18 tokens, so check that the embedding figure's height and the token rows still fit on the page.
+5. **Paper details.**
+   - Optional page numbers in a LaTeX-style footer. Ask the user, because they disliked stage numbering.
+   - Consider a contents page, and possibly a bibliography or references page. `paper/report.js` has `REFS`.
+   - Remove the prototype switcher bar.
+6. **Interaction affordances.**
+   - Make hoverable things discoverable without clutter, for example a faint underline or a cursor change.
+   - Check keyboard use while the presenter stays on the arrow keys: a focused slider currently swallows ← and →.
+7. **No coloured accents except data.** Use red and blue for spam and ham, and pgfplots colours for the plot series.
+
+### Content
+
+1. **Check every number** against the run `results/full-20261212-161324` and `paper/facts.js`, which is the single
+   source of the report's numbers.
+   - The training times on the Results page are hard-coded (0.17 s, 4.53 s, 6.14 s). The augmented model shows "—".
+     Read the real values from the results record instead.
+2. **Fill gaps the brief needs** (brief 4.6: a hybrid CNN-LSTM, extensions (1) obfuscation robustness, (2) sub-word
+   tokenization, (3) Naive Bayes comparison of time and accuracy):
+   - **Training page:** loss and F1 curves per epoch from `F.results.variants[k].history`, early stopping, class
+     weights, Adam.
+   - **Evaluation page:** confusion matrix, precision and recall explained with TP/FP/FN/TN. The run's key nuance
+     (from `learning/spam-detection/NOTES.md`): at 50% disguise, BPE precision is 0.38 and recall 0.84. The F1
+     collapse comes from false alarms on disguised ham.
+   - **Sub-word idea:** a small BPE figure on the robustness page. `fixture.presets[*].bpe.words[*].steps` holds the
+     merge steps, for example `pr1ze → pr ##1 ##ze`.
+   - **Model size:** parameter counts (714,369 for words, 586,369 for BPE) and dropout, which belong on the
+     architecture or decision page.
+   - **Per-attack-type F1:** possibly one page, from `paper/analysis.json`, if it exists.
+3. **Tighten the prose.**
+   - Use formal paper English: 2–3 sentences per section, with no "we follow this one SMS" chattiness.
+   - The ordinal-suffix code on the Tokenization page is hacky, so rewrite it.
+   - Reword the Decision page's "disagree" sentence; today it is built with a string-replace hack.
+4. **Presets.**
+   - The 4 messages come from `fixture.js`: "Clear spam", "Clear ham", "Borderline" (the models disagree:
+     NB 0.544, word 0.930, BPE 0.038), and "Obfuscated spam".
+   - The obfuscated text in the fixture contains U+FFFD where "£" should be. `fix()` patches this on display; fix it
+     at the source in `make_fixture.py`.
+5. **Optional live typing.** The plan was a real front end in `spamdet/web/`, driven by the explorer API, so that
+   typed messages are scored by the real models (see "Code state" below). Ask the user whether presets are enough
+   for the talk.
+
+## Code state (uncommitted, in `spam-detection/`, its own git repo)
+
+- **Modified, untested:** `spamdet/cli.py`, `cnn_lstm.py`, `dashboard.py`, `reporting.py` and `tokenizers.py`. These
+  are hooks for intermediate values.
+- **New, untested:** `spamdet/explain.py` (per-stage traces), `spamdet/explorer.py` (a local server plus the
+  `spamdet explore` CLI) and `spamdet/web/index.html` (a shell only).
+- **Tests:** the suite has not been run since these changes. Run `uv run pytest -q`.
+- **Fixture:** `prototypes/` is untracked. `prototypes/explorer-ui/make_fixture.py` builds `fixture.js` from the full
+  run's saved models.
+- **When finalising:**
+  - Move validated logic into `spamdet/` and add tests (`tests/test_explain.py`, `tests/test_explorer.py`).
+  - Update the file map in `spam-detection/AGENTS.md` and the README.
+  - Commit the prototypes to a throwaway branch, remove them from main, and note the branch in issue 10.
+  - Commit only when the user asks.
+
+## Environment notes
+
+- **Platform:** Windows. Git Bash has no bare `python`; use `uv run --offline python`, adding `--project ../..` when
+  running from `prototypes/explorer-ui`. Node is not installed in Git Bash.
+- **Headless checks with Edge:** `"/c/Program Files (x86)/Microsoft/Edge/Application/msedge.exe"`.
+  - Errors: `--headless=new --enable-logging=stderr --v=0 --dump-dom URL`, then grep for "uncaught". Ignore the
+    mojo/pipe noise.
+  - Screenshots: `--screenshot=PATH --window-size=1600,900 --virtual-time-budget=9000`.
+  - Headless runs do not show CSS transitions or animations finishing.
+- **Opening the page for the user:** `("$E" --new-window "file:///C:/Users/Administrator/Desktop/home-repo/spam-detection/prototypes/explorer-ui/paper.html?variant=A" >/dev/null 2>&1 &)`.
+- **URL parameters and keys:**
+  - `?stage=<id>` jumps to a page. The ids are title, data, tokens, embed, conv, pool, lstm, decision, nb, robust,
+    results.
+  - `&msg=Obfuscated%20spam` picks the message.
+  - Keys: ← → and Space move between pages, F toggles fullscreen, H hides the prototype bar.
+
+## Open questions for the user
+
+- Rows 22 and 25 of the assignment list share topic 18. Are those students teammates? This was asked earlier and is
+  still unanswered; it matters for the title page.
+- Should the page have page numbers or a contents page?
+- Is live typed input needed in the talk, or are the presets enough?
+
+## Suggested skills
+
+- `mattpocock-skills:prototype`: only for a quick appearance variant (for example two font or figure treatments)
+  before committing to one.
+- `dataviz`: before reworking the pgfplots-style charts (colour, axes, legends).
+- `mattpocock-skills:tdd`: when moving the logic into `spamdet/` with tests at the existing seams.
+- `mattpocock-skills:code-review`: on the `spamdet/` changes before the user asks to commit.

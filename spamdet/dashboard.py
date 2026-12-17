@@ -40,7 +40,7 @@ class Services:
 def default_services(results_dir: str | Path = "results") -> Services:
     """Load the newest full run under ``results_dir`` (else the newest run of any config); the models (first
     seed of each variant) are cached per run."""
-    from .reporting import latest_record_path, load_record
+    from .reporting import first_seed_models, latest_record_path, load_record
 
     def latest_path() -> str | None:
         found = latest_record_path(results_dir)
@@ -48,15 +48,7 @@ def default_services(results_dir: str | Path = "results") -> Services:
 
     @st.cache_resource(show_spinner="Loading models…")
     def models_for(path: str) -> dict:
-        from .classifiers import load_classifier
-
-        record = load_record(path)
-        models = {}
-        for name, variant in record["variants"].items():
-            folder = Path(path).parent / variant["seeds"][0]["model_path"]
-            if folder.is_dir():
-                models[name] = load_classifier(folder, device="cpu")  # CPU: instant per message, no CUDA start-up
-        return models
+        return first_seed_models(path, device="cpu")  # CPU: instant per message, no CUDA start-up
 
     @st.cache_data(show_spinner=False)
     def record_for(path: str) -> dict:

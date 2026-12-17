@@ -1,0 +1,665 @@
+<!DOCTYPE html>
+<!--
+  PROTOTYPE, throwaway (round 3). Question: "Can each pipeline step be one big, uncluttered screen where the
+  algorithm runs step by step, with conclusions as short pop-ups?"
+    ?variant=A  Slides: top step tabs, an Architecture page first
+    ?variant=B  Rail:   the architecture stays on the left as a rail of blocks
+  Keys: → / Space / PageDown = next step (then next page), ← / PageUp = back, P = play.
+  Real model outputs for the example messages (fixture.js); typed text is SIMULATED.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SMS spam detection · slides (prototype)</title>
+<script src="fixture.js"></script>
+<style>
+:root {
+  --line: #e2e8f0; --ink: #0f172a; --muted: #64748b; --soft: #f8fafc; --soft2: #f1f5f9;
+  --ham: #2563eb; --spam: #e11d48; --fire: #7c3aed;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: #fff; color: var(--ink); font: 18px/1.5 var(--sans); }
+button { font: inherit; color: inherit; cursor: pointer; }
+.mono { font-family: var(--mono); }
+.muted { color: var(--muted); }
+.btn { border: 1px solid var(--line); background: #fff; border-radius: 8px; padding: 7px 16px; font-size: 16px; }
+.btn:hover { background: var(--soft2); }
+.btn.on { background: var(--ink); color: #fff; border-color: var(--ink); }
+.btn:disabled { opacity: .35; cursor: default; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.seg button { border: 0; background: #fff; padding: 6px 14px; font-size: 15px; }
+.seg button.on { background: var(--ink); color: #fff; }
+.tag { font: 12px var(--mono); padding: 1px 8px; border-radius: 99px; background: #fef3c7; color: #92400e; border: 1px solid #fde68a; }
+
+/* shell */
+#app { min-height: 100%; display: grid; grid-template-rows: auto 1fr; }
+header { display: flex; align-items: center; gap: 18px; padding: 12px 28px; border-bottom: 1px solid var(--line); }
+header .brand { font-weight: 600; font-size: 17px; white-space: nowrap; }
+header .sp { flex: 1; }
+.tabs { display: flex; gap: 2px; overflow-x: auto; }
+.tabs button { border: 0; background: none; padding: 5px 9px; border-radius: 6px; font-size: 14px; color: var(--muted); white-space: nowrap; }
+.tabs button.on { background: var(--soft2); color: var(--ink); font-weight: 600; }
+.tabs button.seen { color: var(--ink); }
+.body { display: grid; grid-template-columns: 1fr; min-height: 0; }
+.B .body { grid-template-columns: 230px 1fr; }
+.page { padding: 34px 48px 140px; max-width: 1360px; width: 100%; margin: 0 auto; display: grid; justify-items: center; align-content: start; gap: 22px; }
+.page h1 { font-size: 34px; margin: 0; letter-spacing: -.01em; justify-self: start; }
+.page h1 small { font-size: 16px; color: var(--muted); font-weight: 400; margin-left: 12px; }
+.viz { width: 100%; display: grid; justify-items: center; gap: 18px; }
+.caption { font: 20px/1.4 var(--mono); color: var(--ink); min-height: 30px; text-align: center; }
+.caption b { color: var(--fire); font-weight: 600; }
+
+/* controls */
+.ctrl { position: fixed; left: 50%; bottom: 62px; transform: translateX(-50%); display: flex; gap: 8px; align-items: center; background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 6px; box-shadow: 0 4px 18px rgba(15,23,42,.08); z-index: 30; }
+.ctrl .n { font: 14px var(--mono); color: var(--muted); min-width: 70px; text-align: center; }
+.ctrl .btn { font-size: 18px; padding: 6px 16px; }
+.ctrl .btn.go { background: var(--ink); color: #fff; border-color: var(--ink); }
+.B .ctrl { left: calc(50% + 115px); }
+
+/* rail (B) */
+.rail { border-right: 1px solid var(--line); padding: 20px 14px; display: grid; gap: 4px; align-content: start; background: var(--soft); }
+.rail .lane { font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin: 12px 0 4px 4px; }
+.rail button { border: 1px solid var(--line); background: #fff; border-radius: 8px; padding: 6px 10px; text-align: left; font-size: 15px; display: grid; }
+.rail button small { font: 11px var(--mono); color: var(--muted); }
+.rail button.on { border-color: var(--ink); box-shadow: 0 0 0 2px var(--ink); }
+.rail .ar { text-align: center; color: #cbd5e1; font-size: 12px; line-height: 1; }
+
+/* toast */
+#toasts { position: fixed; right: 24px; bottom: 130px; display: grid; gap: 10px; z-index: 40; justify-items: end; }
+.toast { max-width: 440px; background: #fff; border: 1px solid var(--line); border-left: 4px solid var(--fire); border-radius: 10px; padding: 12px 16px; font-size: 17px; box-shadow: 0 10px 30px rgba(15,23,42,.14); animation: tin .35s both; }
+.toast.out { animation: tout .5s both; }
+@keyframes tin { from { opacity: 0; transform: translateY(12px); } }
+@keyframes tout { to { opacity: 0; transform: translateY(8px); } }
+
+/* shared viz bits */
+@keyframes pop { from { opacity: 0; transform: translateY(8px) scale(.96); } }
+.bubble { max-width: 900px; background: var(--soft2); border: 1px solid var(--line); border-radius: 22px 22px 22px 6px; padding: 22px 26px; font: 26px/1.55 var(--mono); white-space: pre-wrap; word-break: break-word; }
+.bigtext { max-width: 1100px; font: 26px/1.9 var(--mono); white-space: pre-wrap; word-break: break-word; text-align: left; }
+.bigtext .rest { color: #94a3b8; }
+.bigtext .t { border-radius: 4px; transition: background .3s; }
+.bigtext .t.cur { outline: 3px solid var(--ink); outline-offset: 1px; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; max-width: 1200px; }
+.tc { border-radius: 8px; padding: 6px 10px 4px; text-align: center; border: 2px solid transparent; animation: pop .3s both; }
+.tc b { display: block; font: 22px var(--mono); font-weight: 500; }
+.tc span { display: block; font: 14px var(--mono); color: #475569; }
+.tc.unk { border-color: var(--spam); }
+.tc.unk span { color: var(--spam); font-weight: 600; }
+.tc.cur { box-shadow: 0 0 0 3px var(--ink); }
+.slots { display: flex; flex-wrap: wrap; gap: 5px; justify-content: center; max-width: 1250px; }
+.sl { width: 64px; border: 1px solid var(--line); border-radius: 6px; text-align: center; padding: 4px 2px; animation: pop .25s both; }
+.sl b { display: block; font: 17px var(--mono); }
+.sl span { display: block; font: 11px var(--mono); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sl.pad { background: var(--soft2); }
+.sl.pad b { color: #94a3b8; }
+.piece { font: 34px var(--mono); padding: 8px 16px; border-radius: 10px; border: 2px solid var(--line); background: #fff; transition: all .35s; }
+.piece.new { background: #ede9fe; border-color: var(--fire); animation: pop .35s both; }
+.pick { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
+.pick .btn { font-family: var(--mono); font-size: 15px; padding: 3px 10px; }
+.cells { display: grid; position: relative; }
+.cell { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; font-family: var(--mono); border-radius: 5px; padding: 4px 0; transition: background .25s, color .25s, opacity .25s; }
+.bars { display: grid; align-items: end; position: relative; }
+.bars i { display: block; margin: 0 3px; border-radius: 4px 4px 0 0; background: var(--fire); transition: height .35s, background .3s, opacity .3s; }
+.win { position: absolute; border: 3px solid var(--ink); border-radius: 8px; transition: left .3s, width .3s; pointer-events: none; }
+.grid8 { display: grid; grid-template-columns: repeat(8, 34px); gap: 4px; }
+.grid8 div { width: 34px; height: 34px; border-radius: 6px; transition: background .45s; }
+.meter { display: grid; grid-template-columns: 210px 300px 70px; gap: 12px; align-items: center; font-size: 17px; }
+.meter .bar { height: 16px; background: var(--soft2); border-radius: 8px; overflow: hidden; }
+.meter .bar i { display: block; height: 100%; border-radius: 8px; transition: width .45s; }
+.gauges { display: grid; gap: 10px; }
+.gauge { display: grid; grid-template-columns: 220px 360px 90px; gap: 14px; align-items: center; font-size: 18px; animation: pop .3s both; }
+.gauge .bar { height: 18px; background: var(--soft2); border-radius: 9px; overflow: hidden; position: relative; }
+.gauge .bar::after { content: ""; position: absolute; left: 50%; top: 0; bottom: 0; border-left: 2px dashed #94a3b8; }
+.gauge .bar i { position: absolute; inset: 0 auto 0 0; border-radius: 9px; transition: width .7s; }
+.gauge b { font: 20px var(--mono); }
+.stamp { font: 700 44px var(--mono); padding: 10px 30px; border: 5px solid; border-radius: 14px; transform: rotate(-4deg); animation: stamp .35s cubic-bezier(.2,1.6,.4,1) both; }
+@keyframes stamp { from { transform: rotate(-4deg) scale(2); opacity: 0; } }
+.cloud { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: baseline; justify-content: center; max-width: 560px; }
+.cloud span { font-family: var(--mono); animation: pop .4s both; line-height: 1.15; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; width: 100%; max-width: 1200px; }
+.two h3 { margin: 0 0 10px; font-size: 18px; text-align: center; }
+.arch { display: grid; gap: 34px; }
+.arch .row { display: flex; align-items: center; gap: 0; }
+.arch .lab { width: 130px; font-size: 13px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .05em; }
+.arch .blk { width: 138px; border: 2px solid var(--line); border-radius: 12px; padding: 12px 10px; background: #fff; text-align: center; transition: all .35s; opacity: .15; }
+.arch .blk.on { opacity: 1; }
+.arch .blk.cur { border-color: var(--ink); box-shadow: 0 0 0 3px var(--ink); }
+.arch .blk b { display: block; font-size: 17px; }
+.arch .blk span { font: 12px var(--mono); color: var(--muted); }
+.arch .blk:hover { border-color: #94a3b8; }
+.arch .to { width: 26px; text-align: center; color: #cbd5e1; transition: color .3s; }
+.arch .to.on { color: var(--ink); }
+textarea { width: min(900px, 100%); font: 20px/1.5 var(--mono); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; resize: vertical; }
+
+#switch { position: fixed; left: 50%; bottom: 12px; transform: translateX(-50%); z-index: 50; display: flex; gap: 4px; align-items: center; background: #111827; color: #fff; border-radius: 999px; padding: 4px; font: 13px var(--sans); box-shadow: 0 6px 24px rgba(0,0,0,.35); }
+#switch button { border: 0; background: none; color: #cbd5e1; padding: 5px 12px; border-radius: 999px; }
+#switch button.on { background: #fff; color: #111827; }
+#switch span { color: #9ca3af; padding: 0 8px; font-size: 11px; }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="toasts"></div>
+<div id="switch"></div>
+<script>
+const F = window.FIXTURE;
+const PRESETS = Object.keys(F.presets);
+const PASTEL = ["#fde68a","#bfdbfe","#a7f3d0","#fbcfe8","#c7d2fe","#fed7aa","#bae6fd","#d9f99d","#f5d0fe","#99f6e4","#fecdd3","#e9d5ff","#fef08a","#bbf7d0"];
+const NAMES = { naive_bayes: "Naive Bayes", cnn_lstm_word: "CNN-LSTM · words", cnn_lstm_bpe: "CNN-LSTM · BPE", naive_bayes_aug: "Naive Bayes + aug.", cnn_lstm_word_aug: "CNN-LSTM · words + aug.", cnn_lstm_bpe_aug: "CNN-LSTM · BPE + aug." };
+const $ = (s, el = document) => el.querySelector(s);
+function h(tag, attrs = {}, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (k === "style" && typeof v === "object") Object.assign(el.style, v);
+    else if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
+    else if (v !== false && v != null) el.setAttribute(k, v === true ? "" : v);
+  }
+  for (const k of kids.flat()) if (k != null && k !== false) el.append(k.nodeType ? k : String(k));
+  return el;
+}
+const sig = z => 1 / (1 + Math.exp(-z));
+const pct = p => (p * 100).toFixed(p > 0.995 || p < 0.005 ? 2 : 1) + "%";
+const fx = (x, d = 2) => (x >= 0 ? "+" : "−") + Math.abs(x).toFixed(d);
+function mix(a, b, t) { const pa = a.match(/\w\w/g).map(x => parseInt(x, 16)), pb = b.match(/\w\w/g).map(x => parseInt(x, 16)); return `rgb(${pa.map((v, i) => Math.round(v + (pb[i] - v) * t)).join(",")})`; }
+const pcol = p => p < .5 ? mix("2563eb", "e2e8f0", p * 2) : mix("e2e8f0", "e11d48", (p - .5) * 2);
+const dcol = (v, s = 1) => { const t = Math.max(-1, Math.min(1, v / s)); return t < 0 ? mix("ffffff", "2563eb", -t) : mix("ffffff", "e11d48", t); };
+const fcol = (v, s = 1) => mix("f5f3ff", "7c3aed", Math.sqrt(Math.max(0, Math.min(1, v / s))));
+function hash(s) { let x = 2166136261; for (const c of String(s)) x = Math.imul(x ^ c.charCodeAt(0), 16777619); return (x >>> 0) / 4294967296; }
+function canvas(w, hgt) { const c = h("canvas"); const r = devicePixelRatio || 1; c.width = w * r; c.height = hgt * r; c.style.width = w + "px"; c.style.height = hgt + "px"; const x = c.getContext("2d"); x.scale(r, r); return [c, x]; }
+const SANS = "Segoe UI, system-ui, sans-serif", MONO = "Consolas, ui-monospace, monospace";
+const ease = t => t < .5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+const VW = () => Math.min(1240, document.querySelector(".page")?.clientWidth - 96 || 1100);
+
+// ---------- data: real outputs for the example messages, SIMULATED for typed text ----------
+const cache = {};
+function getData(text) {
+  for (const k of PRESETS) if (F.presets[k].text === text) return { ...F.presets[k], sim: false, preset: k };
+  if (cache[text]) return cache[text];
+  const vocab = new Map(F.word_vocab.map((w, i) => [w, i]));
+  const wtok = [...text.matchAll(/\w+/g)].map(m => { const w = m[0].toLowerCase(), k = vocab.has(w) && vocab.get(w) < 5000; return { text: w, id: k ? vocab.get(w) : 1, known: k, start: m.index, end: m.index + m[0].length }; });
+  const btok = [];
+  for (const m of text.matchAll(/\w+|[^\w\s]/g)) { const w = m[0].toLowerCase(); for (let i = 0; i < w.length; i += 3) btok.push({ text: (i ? "##" : "") + w.slice(i, i + 3), id: 100 + Math.floor(hash(w + i) * 3800), known: true, start: m.index + i, end: m.index + Math.min(w.length, i + 3) }); }
+  const ntok = [...text.matchAll(/\b\w\w+\b/g)].map(m => { const w = m[0].toLowerCase(); return { text: w, known: w in F.nb_weights, start: m.index, end: m.index + m[0].length }; });
+  const known = ntok.filter(t => t.known), norm = 1 / Math.sqrt(Math.max(1, known.length));
+  const features = known.map(t => ({ feature: t.text, tfidf: norm, weight: F.nb_weights[t.text], contribution: norm * F.nb_weights[t.text], bigram: false })).sort((a, b) => Math.abs(b.contribution) - Math.abs(a.contribution));
+  const nbLogit = F.nb_prior + features.reduce((s, f) => s + f.contribution, 0);
+  const pad = (arr, L) => { const ids = arr.slice(0, L).map(t => t.id); return Array(L - ids.length).fill(0).concat(ids); };
+  const mk = (toks, kind, L) => ({ kind, tokens: toks, max_len: L, ids: pad(toks, L), truncated: Math.max(0, toks.length - L), vocab_size: kind === "word" ? 5000 : 4000 });
+  const tokens = { naive_bayes: { kind: "tfidf", tokens: ntok }, cnn_lstm_word: mk(wtok, "word", 33), cnn_lstm_bpe: mk(btok, "bpe", 48) };
+  const pnb = sig(nbLogit);
+  const predict = { naive_bayes: [pnb], cnn_lstm_word: [sig(nbLogit * .7 - .4 * wtok.filter(t => !t.known).length)], cnn_lstm_bpe: [sig(nbLogit * .8)] };
+  predict.naive_bayes_aug = [sig(nbLogit * 1.05)]; predict.cnn_lstm_word_aug = [sig(nbLogit * .75)]; predict.cnn_lstm_bpe_aug = [sig(nbLogit * .85)];
+  const cnn = {};
+  for (const [m, L] of [["cnn_lstm_word", 33], ["cnn_lstm_bpe", 48]]) {
+    const toks = tokens[m].tokens.slice(0, L), padN = L - toks.length, P = Math.ceil(L / 2);
+    const slots = Array(padN).fill(null).concat(toks.map(t => ({ text: t.text, id: t.id, known: t.known })));
+    const conv = Array.from({ length: 64 }, (_, f) => slots.map((s, j) => s ? Math.max(0, (hash(s.text + f) - .6) * 3) : 0.02));
+    const pool_from = conv.map(r => Array.from({ length: P }, (_, q) => (r[2 * q + 1] ?? -1) > r[2 * q] ? 2 * q + 1 : 2 * q));
+    const pooled = conv.map((r, f) => pool_from[f].map(j => r[j]));
+    const final = predict[m][0], z = Math.log(final / (1 - final));
+    const start = Math.floor(padN / 2);
+    const readout = Array.from({ length: P }, (_, q) => q < start ? .45 : sig(-.2 + (z + .2) * Math.min(1, (q - start + 1) / Math.max(1, P - start)) + (hash(q + text) - .5) * .8));
+    readout[P - 1] = final;
+    const g = (k, q, s) => sig((hash(k + s + ":" + q + text) - .5) * 6 * (q >= start ? 1 : .2));
+    const lstm = {}; for (const s of ["input", "forget", "output"]) lstm[s] = Array.from({ length: P }, (_, q) => Array.from({ length: 64 }, (_, k) => g(k, q, s)));
+    lstm.candidate = Array.from({ length: P }, (_, q) => Array.from({ length: 64 }, (_, k) => Math.tanh((hash(k + "c" + q + text) - .5) * 4) * (q >= start ? 1 : .1)));
+    lstm.cell = lstm.candidate.map((r, q) => r.map((v, k) => v * 1.4));
+    lstm.hidden = lstm.cell.map((r, q) => r.map((v, k) => Math.tanh(v) * lstm.output[q][k]));
+    const out_weight = Array.from({ length: 64 }, (_, k) => (hash("w" + k) - .5) * .8);
+    let neuron_push = lstm.hidden[P - 1].map((v, k) => v * out_weight[k]);
+    const s = neuron_push.reduce((a, b) => a + b, 0);
+    neuron_push = neuron_push.map(v => v * (Math.abs(s) > 1e-6 ? (z + .1) / s : 1));
+    const emb = slots.map(sl => Array.from({ length: 24 }, (_, d) => sl ? (hash(sl.text + "e" + d) - .5) * 1.6 : 0));
+    const occ = slots.map(sl => sl ? ((F.nb_weights[sl.text.replace("##", "")] || 0) / 30) : null);
+    cnn[m] = { slots, pad: padN, truncated: tokens[m].truncated, conv, pooled, pool_from, readout, prob: final, logit: z, out_bias: -.1, out_weight, neuron_push, embedding: emb, occlusion: occ, lstm, kernel_size: 5, pool_size: 2 };
+  }
+  const bpe = { words: [...text.matchAll(/\w+/g)].slice(0, 30).map(m => { const w = m[0].toLowerCase(); const steps = [{ pieces: [w[0], ...[...w.slice(1)].map(c => "##" + c)] }]; let seq = steps[0].pieces; while (seq.length > Math.ceil(w.length / 3)) { const i = Math.floor(hash(seq.join("")) * (seq.length - 1)); const pair = [seq[i], seq[i + 1]]; seq = [...seq.slice(0, i), seq[i] + seq[i + 1].replace("##", ""), ...seq.slice(i + 2)]; steps.push({ pair, rank: Math.floor(hash(seq[i]) * 3000), pieces: seq }); } return { word: w, start: m.index, end: m.index + w.length, steps, final: seq }; }), merges_total: 3855 };
+  return cache[text] = { text, sim: true, tokens, predict, nb: { prior_logit: F.nb_prior, logit: nbLogit, prob: pnb, features, unknown: ntok.filter(t => !t.known).map(t => t.text) }, cnn, bpe };
+}
+function leet(text) { let i = 0; return text.replace(/[A-Za-z]{3,}/g, w => (hash(w + i++) < .55) ? w.replace(/[aeiost]/gi, c => ({ a: "4", e: "3", i: "1", o: "0", s: "5", t: "7" })[c.toLowerCase()]) : w); }
+
+// =====================================================================================
+// state
+// =====================================================================================
+const state = { text: F.presets[PRESETS[0]].text, model: "cnn_lstm_word", page: 0, k: 0, filter: null, bpeWord: null, seen: new Set([0]) };
+const M = () => state.model;
+const D = () => getData(state.text);
+const C = d => d.cnn[M()];
+let timers = [];
+const later = (f, ms) => timers.push(setTimeout(f, ms));
+const raf = f => { const id = requestAnimationFrame(f); timers.push(-id); };
+function clearTimers() { timers.forEach(t => t < 0 ? cancelAnimationFrame(-t) : clearTimeout(t)); timers = []; }
+function tween(ms, f) { const t0 = performance.now(); (function tick(now) { const t = Math.min(1, (now - t0) / ms); f(ease(t)); if (t < 1) raf(tick); })(t0); }
+
+function toast(msg) {
+  const box = $("#toasts"), el = h("div", { class: "toast" }, msg);
+  box.append(el); while (box.children.length > 2) box.firstChild.remove();
+  setTimeout(() => { el.classList.add("out"); setTimeout(() => el.remove(), 500); }, 6000);
+}
+function tokChip(t, i, cur) {
+  return h("div", { class: "tc" + (t.known === false ? " unk" : "") + (cur ? " cur" : ""), style: { background: PASTEL[i % PASTEL.length] } },
+    h("b", {}, t.text), h("span", {}, t.known === false ? "[UNK] 1" : t.id));
+}
+function gauge(name, p, delay = 0) {
+  const i = h("i", { style: { width: "0%", background: pcol(p) } });
+  later(() => i.style.width = p * 100 + "%", 30 + delay);
+  return h("div", { class: "gauge", style: { animationDelay: delay + "ms" } }, h("span", {}, name), h("div", { class: "bar" }, i), h("b", { style: { color: p >= .5 ? "var(--spam)" : "var(--ham)" } }, pct(p)));
+}
+function stamp(p) { const s = p >= .5; return h("div", { class: "stamp", style: { color: s ? "var(--spam)" : "var(--ham)", borderColor: s ? "var(--spam)" : "var(--ham)" } }, s ? "SPAM" : "HAM", h("span", { style: { fontSize: "24px", fontWeight: 400, marginLeft: "16px" } }, pct(p))); }
+function cellsWidth(n) { return Math.max(34, Math.min(96, Math.floor(VW() / n))); }
+
+// =====================================================================================
+// pages: mount(view, d) → { n, show(k) → { cap, toast } }
+// =====================================================================================
+const PAGES = [];
+const page = p => PAGES.push(p);
+
+// ---------- architecture ----------
+const DL = [["Message", "text", "msg"], ["Tokens", "[33] ids", "tok"], ["Embedding", "[33×128]", "emb"], ["Conv1D", "[33×64]", "conv"], ["Max-pool", "[17×64]", "pool"], ["LSTM", "[64]", "lstm"], ["Dense + σ", "P(spam)", "out"]];
+const NBL = [["Message", "text", "msg"], ["TF-IDF words", "[38 568]", "nb"], ["Σ evidence", "log-odds", "nb"], ["σ", "P(spam)", "nb"]];
+const ARCH_CAP = [
+  "an SMS goes in as plain text", "cut into tokens, each token → an integer id", "each id → 128 learned numbers",
+  "64 detectors read 5 tokens at a time", "keep the stronger of each pair: half the length", "reads the sequence in order, keeps a memory",
+  "one neuron + sigmoid → probability of spam",
+  "the baseline reads the same text", "counts words, weighted by rarity (TF-IDF)", "adds each word's spam-vs-ham evidence", "squashes the sum into a probability"];
+page({ id: "arch", title: "Architecture", rail: null, mount(v) {
+  const blocks = [];
+  const row = (lab, items, off) => h("div", { class: "row" }, h("div", { class: "lab" }, lab), items.flatMap(([t, s, go], i) => {
+    const b = h("button", { class: "blk", onclick: () => goPage(go) }, h("b", {}, t), h("span", {}, s)); blocks[off + i] = b;
+    const a = h("div", { class: "to" }, "→"); b._arrow = i ? a : null; return i ? [a, b] : [b]; }));
+  v.append(h("div", { class: "arch" }, row("CNN-LSTM", DL, 0), row("Naive Bayes", NBL, DL.length)));
+  return { n: blocks.length, show(k) {
+    blocks.forEach((b, i) => { b.classList.toggle("on", i <= k); b.classList.toggle("cur", i === k); b._arrow && b._arrow.classList.toggle("on", i <= k); });
+    return { cap: ARCH_CAP[k], toast: k === DL.length - 1 ? "This is the hybrid CNN-LSTM the project brief asks for (4.6)" : k === blocks.length - 1 ? "Click any block to open that step" : null };
+  } };
+} });
+
+// ---------- training data ----------
+page({ id: "data", title: "Training data", rail: ["Data", "5 159 SMS"], mount(v) {
+  const sp = F.dataset.splits, dedup = F.dataset.messages, dups = F.dataset.duplicates_removed, raw = dedup + dups;
+  const spamU = sp.train.spam + sp.val.spam + sp.test.spam, spamRaw = 747;
+  const W = Math.min(VW(), 1150), H = 430, cs = Math.max(7, Math.floor(Math.sqrt(W * (H - 40) / raw))), r = cs * .38;
+  const [cv, x] = canvas(W, H);
+  // dots: label + duplicate flag + split
+  const dots = [];
+  for (let i = 0; i < raw; i++) dots.push({ dup: false, spam: false });
+  const order = [...dots.keys()].sort((a, b) => hash("o" + a) - hash("o" + b));
+  order.slice(0, dups).forEach((i, j) => { dots[i].dup = true; dots[i].spam = j < spamRaw - spamU; });
+  const uniq = order.slice(dups); uniq.slice(0, spamU).forEach(i => dots[i].spam = true);
+  // split assignment (stratified): spam and ham separately in proportion
+  const assign = (ids, counts) => { let k = 0; for (const [name, c] of counts) for (let j = 0; j < c; j++) dots[ids[k++]].split = name; };
+  const uh = uniq.filter(i => !dots[i].spam).sort((a, b) => hash("s" + a) - hash("s" + b)), us = uniq.filter(i => dots[i].spam).sort((a, b) => hash("s" + a) - hash("s" + b));
+  assign(uh, [["train", sp.train.ham], ["val", sp.val.ham], ["test", sp.test.ham]]); assign(us, [["train", sp.train.spam], ["val", sp.val.spam], ["test", sp.test.spam]]);
+  const cols = Math.floor(W / cs);
+  function gridPos(ids, x0, w, y0) { const c = Math.max(1, Math.floor(w / cs)); const out = {}; ids.forEach((id, j) => out[id] = [x0 + (j % c) * cs + cs / 2, y0 + Math.floor(j / c) * cs + cs / 2]); return out; }
+  const L0 = gridPos([...dots.keys()], 0, W, 30);
+  const L1 = Object.assign(gridPos(uniq.slice().sort((a, b) => a - b), 0, W, 30), Object.fromEntries(order.slice(0, dups).map(i => [i, L0[i]])));
+  const groups = [["train", "train · 70%"], ["val", "val · 10%"], ["test", "test · 20%"]], gap = 30, usable = W - 2 * gap;
+  let L2 = {}, gx = 0; const glab = [];
+  for (const [g, lab] of groups) { const n = sp[g].messages, w = Math.max(cs * 6, usable * n / dedup); const ids = uniq.filter(i => dots[i].split === g).sort((a, b) => dots[a].spam - dots[b].spam || a - b); Object.assign(L2, gridPos(ids, gx, w, 30)); glab.push([gx, lab, sp[g]]); gx += w + gap; }
+  order.slice(0, dups).forEach(i => L2[i] = L0[i]);
+  let pos = L0, alphaDup = 1, labels = [];
+  function draw() {
+    x.clearRect(0, 0, W, H);
+    for (let i = 0; i < raw; i++) { const d = dots[i], p = pos[i]; if (d.dup && alphaDup <= 0) continue;
+      x.globalAlpha = d.dup ? alphaDup : 1; x.fillStyle = d.dup && alphaDup < 1 ? "#94a3b8" : d.spam ? "#e11d48" : "#93c5fd";
+      x.beginPath(); x.arc(p[0], p[1], r, 0, 7); x.fill(); }
+    x.globalAlpha = 1; x.font = "15px " + SANS; x.fillStyle = "#0f172a";
+    labels.forEach(([lx, t]) => x.fillText(t, lx, 18));
+  }
+  function morph(to, aTo, ms = 1100) { const from = pos, a0 = alphaDup; tween(ms, t => { pos = {}; for (const k in to) { const a = from[k], b = to[k]; pos[k] = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]; } alphaDup = a0 + (aTo - a0) * t; draw(); }); }
+  const words = h("div", { class: "two" }), hist = h("div");
+  const cloud = (list, col) => h("div", { class: "cloud" }, list.slice(0, 28).sort((a, b) => hash(a.word) - hash(b.word)).map((w, i) => h("span", { style: { fontSize: 14 + Math.abs(w.log_odds) * 6 + "px", color: col, opacity: .55 + Math.min(.45, Math.abs(w.log_odds) / 10), animationDelay: i * 40 + "ms" } }, w.word)));
+  words.append(h("div", {}, h("h3", { style: { color: "var(--spam)" } }, "typical spam words"), cloud(F.overview.spam_words, "#be123c")), h("div", {}, h("h3", { style: { color: "var(--ham)" } }, "typical ham words"), cloud(F.overview.ham_words, "#1d4ed8")));
+  v.append(cv);
+  return { n: 5, show(k) {
+    cv.style.display = k <= 2 ? "" : "none"; words.remove(); hist.remove();
+    if (k === 0) { labels = [[0, `${raw.toLocaleString()} SMS · each dot is one message`]]; pos = L0; alphaDup = 1; draw(); return { cap: `${raw.toLocaleString()} messages · ${spamRaw} spam (rose) · ${(raw - spamRaw).toLocaleString()} ham (blue)`, toast: "Only 1 message in 8 is spam: the classes are imbalanced" }; }
+    if (k === 1) { labels = [[0, `${dups} duplicates found`]]; pos = L0; alphaDup = .999; draw(); later(() => { labels = [[0, `${dedup.toLocaleString()} unique messages`]]; morph(L1, 0); }, 700); return { cap: `${dups} exact duplicates removed → ${dedup.toLocaleString()} messages`, toast: "No message can appear in both training and test" }; }
+    if (k === 2) { pos = L1; alphaDup = 0; labels = glab.map(([gx, lab]) => [gx, lab]); morph(L2, 0, 1400); return { cap: `train ${sp.train.messages} · validation ${sp.val.messages} · test ${sp.test.messages}`, toast: `Stratified: every part keeps the same ${(sp.train.spam_ratio * 100).toFixed(1)}% spam (the rose band)` }; }
+    if (k === 3) { v.append(words); return { cap: "words that are much more frequent in one class", toast: "Spam is about money, prizes and calls to action" }; }
+    v.append(hist); hist.replaceChildren(lengthHist());
+    const md = F.overview.dataset.length; return { cap: `median length: spam ${md.spam.words.p50} words · ham ${md.ham.words.p50} words`, toast: "Spam messages are about twice as long as ham" };
+  } };
+} });
+function lengthHist() {
+  const lh = F.overview.dataset.length_histogram, e = lh.bin_edges_words, W = Math.min(VW(), 1000), H = 360, [cv, x] = canvas(W, H);
+  const n = lh.ham.length, th = lh.ham.reduce((a, b) => a + b, 0), ts = lh.spam.reduce((a, b) => a + b, 0), mx = Math.max(...lh.ham.map(v => v / th), ...lh.spam.map(v => v / ts));
+  const l = 50, b = 44, bw = (W - l) / n;
+  tween(900, t => { x.clearRect(0, 0, W, H); x.font = "14px " + MONO; x.fillStyle = "#64748b";
+    for (let i = 0; i < n; i++) { const hh = lh.ham[i] / th / mx * (H - b - 20) * t, hs = lh.spam[i] / ts / mx * (H - b - 20) * t;
+      x.fillStyle = "#93c5fd"; x.fillRect(l + i * bw + 4, H - b - hh, bw / 2 - 4, hh); x.fillStyle = "#e11d48"; x.fillRect(l + i * bw + bw / 2, H - b - hs, bw / 2 - 4, hs);
+      x.fillStyle = "#64748b"; x.fillText(`${e[i]}–${e[i + 1]}`, l + i * bw + 6, H - b + 20); }
+    x.fillText("words per message →", W - 190, H - 4); x.fillStyle = "#1d4ed8"; x.fillText("■ ham", l, 14); x.fillStyle = "#e11d48"; x.fillText("■ spam", l + 70, 14); });
+  return cv;
+}
+
+// ---------- message ----------
+page({ id: "msg", title: "The message", rail: ["Message", "text"], mount(v, d) {
+  const ta = h("textarea", { rows: 2, spellcheck: "false", oninput: () => { clearTimeout(ta._t); ta._t = setTimeout(() => { state.text = ta.value; render(); }, 500); } }, state.text);
+  v.append(h("div", { class: "pick" }, PRESETS.map(k => h("button", { class: "btn" + (d.preset === k ? " on" : ""), style: { fontFamily: SANS, fontSize: "17px", padding: "6px 16px" }, onclick: () => { state.text = F.presets[k].text; render(); } }, k))),
+    h("div", { class: "bubble" }, d.text), ta, d.sim ? h("span", { class: "tag" }, "typed text: numbers are simulated in this prototype") : "");
+  return { n: 1, show() { return { cap: `${d.text.length} characters · the models must turn these into numbers` }; } };
+} });
+
+// ---------- tokens ----------
+page({ id: "tok", title: "Tokens", model: true, rail: ["Tokenize", "text → ids"], mount(v, d) {
+  const t = d.tokens[M()], L = t.max_len, toks = t.tokens.slice(0, L), T = toks.length, c = C(d);
+  const text = h("div", { class: "bigtext" }), row = h("div", { class: "chips" }), slots = h("div", { class: "slots" });
+  v.append(text, row, slots);
+  const firstUnk = toks.findIndex(x => x.known === false);
+  return { n: T + 2, show(k) {
+    const out = []; let last = 0;
+    toks.forEach((x, i) => { if (x.start > last) out.push(h("span", { class: i < k ? "" : "rest" }, d.text.slice(last, x.start)));
+      out.push(h("span", { class: "t" + (i < k ? "" : " rest") + (i === k - 1 ? " cur" : ""), style: { background: i < k ? PASTEL[i % PASTEL.length] : "" } }, d.text.slice(x.start, x.end))); last = Math.max(last, x.end); });
+    if (last < d.text.length) out.push(h("span", { class: "rest" }, d.text.slice(last)));
+    text.replaceChildren(...out); slots.replaceChildren();
+    if (k <= T) row.replaceChildren(...toks.slice(0, k).map((x, i) => tokChip(x, i, i === k - 1)));
+    if (k === 0) return { cap: M() === "cnn_lstm_word" ? "word tokenizer: split on words, look each one up in a 5 000-word vocabulary" : "BPE tokenizer: split into sub-word pieces from a 4 000-piece vocabulary" };
+    if (k <= T) { const x = toks[k - 1];
+      return { cap: x.known === false ? `"${x.text}" is not in the vocabulary → [UNK] = 1` : `"${x.text}" → id ${x.id}`, toast: k - 1 === firstUnk ? "Unknown words all get the same id: the model cannot tell them apart" : (M() === "cnn_lstm_bpe" && x.text.startsWith("##") && !toks.slice(0, k - 1).some(y => y.text.startsWith("##")) ? `"##" means: this piece continues the previous one` : null) }; }
+    row.replaceChildren(); text.replaceChildren(h("span", { class: "muted", style: { fontSize: "20px" } }, `${T} tokens → a fixed length of ${L} slots`));
+    c.slots.forEach((s, i) => slots.append(h("div", { class: "sl" + (s ? "" : " pad"), style: { background: s ? PASTEL[(i - c.pad) % PASTEL.length] : "", animationDelay: (s ? 400 + (i - c.pad) * 25 : i * 25) + "ms" } }, h("b", {}, s ? (s.known === false ? 1 : s.id) : 0), h("span", {}, s ? s.text : "pad"))));
+    return { cap: `${c.pad} zeros on the left (padding) + ${T} ids = [${L}]${t.truncated ? ` · ${t.truncated} tokens cut` : ""}`, toast: "The network needs every message to have the same length" };
+  } };
+} });
+
+// ---------- BPE merges ----------
+page({ id: "bpe", title: "Sub-words (BPE)", rail: ["Sub-words", "BPE merges"], mount(v, d) {
+  const words = d.bpe.words.filter(w => w.steps.length > 1);
+  if (!words.length) { v.append(h("p", { class: "muted" }, "No word here needs merging.")); return { n: 1, show: () => ({}) }; }
+  if (!words.some(w => w.word === state.bpeWord)) state.bpeWord = (words.find(w => /\d/.test(w.word) && /[a-z]/.test(w.word)) || words.reduce((a, b) => b.steps.length > a.steps.length ? b : a)).word;
+  const w = words.find(x => x.word === state.bpeWord);
+  const pieces = h("div", { style: { display: "flex", gap: "10px", flexWrap: "wrap", justifyContent: "center", minHeight: "80px" } });
+  const trail = h("div", { style: { display: "grid", gap: "4px", justifyItems: "center", font: "15px " + MONO, color: "var(--muted)" } });
+  v.append(h("div", { class: "pick" }, words.slice(0, 16).map(x => h("button", { class: "btn" + (x === w ? " on" : ""), onclick: () => { state.bpeWord = x.word; enter(state.page, 0); } }, x.word))), pieces, trail);
+  return { n: w.steps.length, show(k) {
+    const s = w.steps[k], merged = s.pair ? s.pair[0] + s.pair[1].replace(/^##/, "") : null;
+    pieces.replaceChildren(...s.pieces.map(p => h("div", { class: "piece" + (p === merged ? " new" : "") }, p)));
+    trail.replaceChildren(...w.steps.slice(1, k + 1).map(st => h("div", {}, `${st.pair[0]} + ${st.pair[1]} → ${st.pair[0] + st.pair[1].replace(/^##/, "")}   (merge #${st.rank})`)));
+    if (k === 0) return { cap: `start: "${w.word}" as single characters` };
+    const end = k === w.steps.length - 1;
+    return { cap: `merge #${s.rank}: ${s.pair[0]} + ${s.pair[1]} → ${merged}`, toast: k === 1 ? "Merges are applied in the order learned from training: frequent pairs first" : end ? `"${w.word}" ends as ${s.pieces.length} known piece${s.pieces.length > 1 ? "s" : ""}: no [UNK] needed` : null };
+  } };
+} });
+
+// ---------- embedding ----------
+page({ id: "emb", title: "Embedding", model: true, rail: ["Embedding", "id → 128 numbers"], mount(v, d) {
+  const c = C(d), cols = c.slots.map((s, i) => [s, c.embedding[i]]).filter(([s]) => s);
+  const W = Math.min(VW(), 1150), lab = 110, cw = Math.min(48, Math.floor((W - 20) / cols.length)), ch = 15, H = lab + 24 * ch + 10;
+  const [cv, x] = canvas(cols.length * cw + 20, H);
+  v.append(cv);
+  return { n: cols.length + 1, show(k) {
+    x.clearRect(0, 0, cv.width, H); x.font = "14px " + MONO;
+    cols.forEach(([s, e], i) => { x.save(); x.translate(i * cw + cw / 2 + 4, lab - 8); x.rotate(-Math.PI / 3); x.fillStyle = i < k ? "#0f172a" : "#cbd5e1"; x.fillText(s.text.slice(0, 12), 0, 0); x.restore();
+      if (i < k) { const anim = i === k - 1; e.forEach((val, j) => { const draw = () => { x.fillStyle = dcol(val, .5); x.fillRect(i * cw + 2, lab + j * ch, cw - 3, ch - 2); }; anim ? later(draw, j * 18) : draw(); });
+        if (anim) later(() => { x.strokeStyle = "#0f172a"; x.lineWidth = 2; x.strokeRect(i * cw + 1, lab - 1, cw - 1, 24 * ch); }, 24 * 18); } });
+    if (k === 0) return { cap: "each token id selects one row of a learned table" };
+    const s = cols[k - 1][0];
+    return { cap: `"${s.text}" (id ${s.known === false ? 1 : s.id}) → 128 numbers · first 24 shown · red +, blue −`, toast: k === 1 ? "These numbers were learned during training: no one wrote them by hand" : k === cols.length ? "This grid of numbers is what the network actually reads" : null };
+  } };
+} });
+
+// ---------- convolution ----------
+function filterPick(d, onPick) {
+  const c = C(d), top = c.conv.map((r, f) => [f, Math.max(...r)]).sort((a, b) => b[1] - a[1]).slice(0, 4).map(x => x[0]);
+  if (!top.includes(state.filter)) state.filter = top[0];
+  return h("div", { class: "pick" }, h("span", { class: "muted", style: { fontSize: "15px", alignSelf: "center" } }, "filter:"), top.map(f => h("button", { class: "btn" + (f === state.filter ? " on" : ""), onclick: () => { state.filter = f; onPick(); } }, "#" + f)), h("span", { class: "muted", style: { fontSize: "15px", alignSelf: "center" } }, "(4 most active of 64)"));
+}
+function winText(c, j) { return c.slots.slice(Math.max(0, j - 2), j + 3).map(s => s ? s.text : "·").join(" "); }
+page({ id: "conv", title: "Convolution", model: true, rail: ["Conv1D", "64 filters × 5"], mount(v, d) {
+  const c = C(d), first = Math.max(0, c.pad - 2), L = c.slots.length, n = L - first, cw = cellsWidth(n), f = (v.append(filterPick(d, () => enter(state.page, 0))), state.filter);
+  const r = c.conv[f], vmax = Math.max(...r, .01), BH = 230;
+  const toks = h("div", { class: "cells", style: { gridTemplateColumns: `repeat(${n}, ${cw}px)` } });
+  const bars = h("div", { class: "bars", style: { gridTemplateColumns: `repeat(${n}, ${cw}px)`, height: BH + "px", borderBottom: "2px solid var(--line)" } });
+  const vals = h("div", { class: "cells", style: { gridTemplateColumns: `repeat(${n}, ${cw}px)`, font: "13px " + MONO, color: "var(--muted)" } });
+  const tcells = [], bcells = [], vcells = [];
+  for (let j = first; j < L; j++) { const s = c.slots[j];
+    tcells.push(toks.appendChild(h("div", { class: "cell", style: { fontSize: cw < 60 ? "13px" : "16px", background: s ? "var(--soft2)" : "transparent", color: s ? "var(--ink)" : "#94a3b8", margin: "0 1px" }, title: s ? s.text : "pad" }, s ? s.text : "pad")));
+    bcells.push(bars.appendChild(h("i", { style: { height: "0px" } }))); vcells.push(vals.appendChild(h("div", { class: "cell" }, ""))); }
+  const win = h("div", { class: "win" }); toks.append(win);
+  v.append(h("div", { style: { display: "grid", gap: "8px" } }, toks, bars, vals));
+  const jmax = r.indexOf(Math.max(...r));
+  return { n: n + 1, show(k) {
+    const j = first + k - 1;
+    bcells.forEach((b, i) => { const jj = first + i, on = jj <= j; b.style.height = on ? Math.max(2, r[jj] / vmax * (BH - 10)) + "px" : "0px"; b.style.background = jj === j ? "var(--ink)" : fcol(r[jj], vmax); vcells[i].textContent = on && r[jj] > 0.005 ? r[jj].toFixed(2) : on ? "0" : ""; });
+    win.style.display = k ? "" : "none";
+    if (!k) return { cap: `filter #${f} looks at 5 neighbouring tokens at once` };
+    const a = Math.max(first, j - 2), b = Math.min(L - 1, j + 2); win.style.left = (a - first) * cw - 3 + "px"; win.style.width = (b - a + 1) * cw + 6 + "px"; win.style.top = "-5px"; win.style.height = "calc(100% + 10px)";
+    tcells.forEach((t, i) => t.style.opacity = (first + i >= a && first + i <= b) ? 1 : .45);
+    const val = r[j];
+    return { cap: `window "${winText(c, j)}" → ${val > 0.005 ? val.toFixed(2) : "0 (negative → ReLU sets 0)"}`, toast: j === jmax ? `Filter #${f} fires hardest on "${winText(c, j)}": a pattern it learned from spam` : k === n ? "64 filters do this at the same time, each looking for its own pattern" : null };
+  } };
+} });
+
+// ---------- max-pool ----------
+page({ id: "pool", title: "Max-pooling", model: true, rail: ["Max-pool", "keep max of 2"], mount(v, d) {
+  const c = C(d), L = c.slots.length, P = c.pooled[0].length, firstQ = Math.max(0, Math.floor(c.pad / 2) - 1), first = firstQ * 2, n = L - first, cw = cellsWidth(n);
+  v.append(filterPick(d, () => enter(state.page, 0)));
+  const f = state.filter, r = c.conv[f], vmax = Math.max(...r, .01), BH = 170;
+  const grid = (cls, h_) => h("div", { class: cls, style: { gridTemplateColumns: `repeat(${n}, ${cw}px)`, height: h_ } });
+  const toks = grid("cells"), top = grid("bars", BH + "px"), bot = grid("bars", BH + "px");
+  top.style.borderBottom = bot.style.borderBottom = "2px solid var(--line)";
+  const tb = [], bb = [];
+  for (let j = first; j < L; j++) { const s = c.slots[j]; toks.append(h("div", { class: "cell", style: { fontSize: cw < 60 ? "13px" : "16px", color: s ? "var(--ink)" : "#94a3b8" } }, s ? s.text : "pad")); tb.push(top.appendChild(h("i", { style: { height: Math.max(2, r[j] / vmax * (BH - 10)) + "px", background: fcol(r[j], vmax) } }))); }
+  for (let q = firstQ; q < P; q++) { const span = Math.min(2, L - 2 * q); bb.push(bot.appendChild(h("i", { style: { gridColumn: `span ${span}`, height: "0px", margin: "0 10px" } }))); }
+  v.append(h("div", { style: { display: "grid", gap: "6px" } }, toks, top, h("div", { class: "muted", style: { fontSize: "14px", textAlign: "center" } }, "↓ max of each pair ↓"), bot));
+  return { n: P - firstQ + 1, show(k) {
+    const q = firstQ + k - 1;
+    tb.forEach((b, i) => { const jj = first + i, pq = Math.floor(jj / 2); b.style.opacity = !k ? 1 : pq === q ? (c.pool_from[f][q] === jj ? 1 : .25) : pq < q ? .35 : .8; b.style.background = pq === q && c.pool_from[f][q] === jj ? "var(--ink)" : fcol(r[jj], vmax); });
+    bb.forEach((b, i) => { const qq = firstQ + i; b.style.height = qq <= q ? Math.max(2, c.pooled[f][qq] / vmax * (BH - 10)) + "px" : "0px"; b.style.background = qq === q ? "var(--ink)" : fcol(c.pooled[f][qq], vmax); });
+    if (!k) return { cap: `${L} positions of filter #${f}` };
+    const a = r[2 * q], b = r[2 * q + 1];
+    return { cap: b == null ? `last position alone → ${a.toFixed(2)}` : `max(${a.toFixed(2)}, ${b.toFixed(2)}) = ${Math.max(a, b).toFixed(2)}`, toast: k === P - firstQ ? `${L} → ${P} steps: half the length, the peaks survive` : null };
+  } };
+} });
+
+// ---------- LSTM ----------
+page({ id: "lstm", title: "LSTM", model: true, rail: ["LSTM", "reads in order"], mount(v, d) {
+  const c = C(d), P = c.pooled[0].length, qs = Math.max(0, Math.floor(c.pad / 2) - 1), n = P - qs, cw = cellsWidth(n);
+  const pair = q => [c.slots[2 * q], c.slots[2 * q + 1]].filter(Boolean).map(s => s.text).join(" ") || "pad";
+  const steps = h("div", { class: "cells", style: { gridTemplateColumns: `repeat(${n}, ${cw}px)`, gap: "0" } });
+  const sc = []; for (let q = qs; q < P; q++) sc.push(steps.appendChild(h("div", { class: "cell", style: { fontSize: cw < 70 ? "12px" : "15px", margin: "0 2px", padding: "6px 2px" }, title: pair(q) }, pair(q))));
+  const mem = h("div", { class: "grid8" }), mc = Array.from({ length: 64 }, () => mem.appendChild(h("div", { style: { background: "#fff", border: "1px solid var(--line)" } })));
+  const meter = (lab, col) => { const i = h("i", { style: { width: "0%", background: col } }), b = h("b", { class: "mono" }); return [h("div", { class: "meter" }, h("span", {}, lab), h("div", { class: "bar" }, i), b), i, b]; };
+  const [fm, fi, fb] = meter("keeps old memory", "#0f172a"), [im, ii, ib] = meter("writes new info", "#7c3aed");
+  const LX = 70, W = LX + n * cw, H = 250, [cv, x] = canvas(W, H);
+  steps.style.marginLeft = LX + "px";
+  v.append(steps, h("div", { style: { display: "flex", gap: "50px", alignItems: "center" } }, h("div", { style: { display: "grid", gap: "6px", justifyItems: "center" } }, mem, h("span", { class: "muted", style: { fontSize: "14px" } }, "memory · 64 numbers")), h("div", { style: { display: "grid", gap: "14px" } }, fm, im)), cv);
+  const r = c.readout, avg = a => a.reduce((s, v) => s + v, 0) / a.length;
+  let jump = qs + 1, big = 0; for (let q = qs + 1; q < P; q++) { const dd = Math.abs(r[q] - r[q - 1]); if (dd > big) { big = dd; jump = q; } }
+  function chart(q) {
+    const l = LX, X = k => l + (k - qs + .5) * cw, Y = p => 30 + (1 - p) * (H - 48);
+    x.clearRect(0, 0, W, H); x.fillStyle = "rgba(225,29,72,.06)"; x.fillRect(l, 30, W - l, (H - 48) / 2); x.fillStyle = "rgba(37,99,235,.06)"; x.fillRect(l, 30 + (H - 48) / 2, W - l, (H - 48) / 2);
+    x.font = "14px " + MONO; x.fillStyle = "#64748b"; x.fillText("spam", 8, 30); x.fillText("ham", 8, H - 22); x.fillText("50%", 8, Y(.5) + 5);
+    x.setLineDash([5, 5]); x.strokeStyle = "#94a3b8"; x.beginPath(); x.moveTo(l, Y(.5)); x.lineTo(W, Y(.5)); x.stroke(); x.setLineDash([]);
+    if (q < qs) return;
+    x.strokeStyle = "#0f172a"; x.lineWidth = 3; x.beginPath(); for (let k = qs; k <= q; k++) k === qs ? x.moveTo(X(k), Y(r[k])) : x.lineTo(X(k), Y(r[k])); x.stroke();
+    for (let k = qs; k <= q; k++) { x.fillStyle = pcol(r[k]); x.beginPath(); x.arc(X(k), Y(r[k]), k === q ? 9 : 5, 0, 7); x.fill(); x.strokeStyle = "#0f172a"; x.lineWidth = 1.5; x.stroke(); }
+    x.font = "600 18px " + MONO; x.fillStyle = "#0f172a"; x.fillText(pct(r[q]), Math.min(W - 80, X(q) + 14), r[q] > .8 ? Y(r[q]) + 26 : Y(r[q]) - 12);
+  }
+  return { n: n + 1, show(k) {
+    const q = qs + k - 1;
+    sc.forEach((s, i) => { s.style.background = qs + i === q ? "var(--ink)" : qs + i < q ? "var(--soft2)" : "transparent"; s.style.color = qs + i === q ? "#fff" : qs + i < q ? "var(--ink)" : "#94a3b8"; });
+    mc.forEach((m, i) => m.style.background = k ? dcol(c.lstm.hidden[q][i], .6) : "#fff");
+    const fg = k ? avg(c.lstm.forget[q]) : 0, ig = k ? avg(c.lstm.input[q]) : 0;
+    fi.style.width = fg * 100 + "%"; ii.style.width = ig * 100 + "%"; fb.textContent = k ? Math.round(fg * 100) + "%" : ""; ib.textContent = k ? Math.round(ig * 100) + "%" : "";
+    chart(q);
+    if (!k) return { cap: "the LSTM reads the steps left to right, updating its memory each time" };
+    return { cap: `reads "${pair(q)}" → if the SMS ended here: ${pct(r[q])} spam`, toast: q === jump ? `"${pair(q)}" moved it from ${pct(r[q - 1])} to ${pct(r[q])}` : k === n ? "Only the memory after the last step goes on to the decision" : null };
+  } };
+} });
+
+// ---------- decision ----------
+page({ id: "out", title: "Decision", model: true, rail: ["Dense + σ", "→ P(spam)"], mount(v, d) {
+  const c = C(d), hid = c.lstm.hidden[c.lstm.hidden.length - 1], push = c.neuron_push, sum = c.logit - c.out_bias;
+  const box = h("div", { class: "viz" }); v.append(box);
+  return { n: 5, show(k) {
+    box.replaceChildren();
+    if (k === 0) { const g = h("div", { class: "grid8" }, hid.map(x => h("div", { style: { background: dcol(x, .6) } }))); box.append(g); return { cap: "the final memory: 64 numbers" }; }
+    if (k === 1) {
+      const W = Math.min(VW(), 1100), H = 300, [cv, x] = canvas(W, H), sorted = push.map((p, i) => [p, i]).sort((a, b) => b[0] - a[0]), mx = Math.max(...push.map(Math.abs)), bw = W / 64;
+      tween(900, t => { x.clearRect(0, 0, W, H); x.strokeStyle = "#cbd5e1"; x.beginPath(); x.moveTo(0, H / 2); x.lineTo(W, H / 2); x.stroke();
+        sorted.forEach(([p], i) => { const hh = p / mx * (H / 2 - 10) * t; x.fillStyle = p > 0 ? "#e11d48" : "#2563eb"; x.fillRect(i * bw + 1, H / 2 - Math.max(0, hh), bw - 2, Math.abs(hh)); });
+        x.font = "14px " + MONO; x.fillStyle = "#e11d48"; x.fillText("↑ pushes toward spam", 4, 16); x.fillStyle = "#2563eb"; x.fillText("↓ pushes toward ham", W - 190, H - 6); });
+      box.append(cv); return { cap: "each memory number × its learned weight = a push (sorted)" }; }
+    if (k === 2) { box.append(numberLine([[0, sum, "Σ 64 pushes"], [sum, c.logit, "bias"]], c.logit)); return { cap: `sum ${fx(sum)} + bias ${fx(c.out_bias)} = ${fx(c.logit)} (the "logit")` }; }
+    if (k === 3) { box.append(sigmoidPlot(c.logit)); return { cap: `σ(${fx(c.logit)}) = ${pct(c.prob)}`, toast: "The sigmoid turns any number into a probability between 0 and 1" }; }
+    box.append(stamp(c.prob)); return { cap: `${pct(c.prob)} ${c.prob >= .5 ? "≥" : "<"} 50% → ${c.prob >= .5 ? "spam" : "ham"}` };
+  } };
+} });
+function numberLine(segs, end, rows) {
+  const W = Math.min(VW(), 1100), lo = Math.min(-2, ...segs.flatMap(s => [s[0], s[1]])) - 1, hi = Math.max(2, ...segs.flatMap(s => [s[0], s[1]])) + 1;
+  const RH = 34, H = 70 + segs.length * RH, [cv, x] = canvas(W, H), X = v => 30 + (v - lo) / (hi - lo) * (W - 300);
+  let shown = 0;
+  function draw() { x.clearRect(0, 0, W, H); x.fillStyle = "rgba(37,99,235,.06)"; x.fillRect(30, 0, X(0) - 30, H - 34); x.fillStyle = "rgba(225,29,72,.06)"; x.fillRect(X(0), 0, X(hi) - X(0), H - 34);
+    x.strokeStyle = "#94a3b8"; x.lineWidth = 1; x.beginPath(); x.moveTo(30, H - 34); x.lineTo(X(hi), H - 34); x.stroke(); x.font = "14px " + MONO; x.fillStyle = "#64748b";
+    for (let t = Math.ceil(lo); t <= hi; t++) if (t % 2 === 0) { x.fillText(String(t), X(t) - 6, H - 14); x.beginPath(); x.moveTo(X(t), H - 38); x.lineTo(X(t), H - 30); x.stroke(); }
+    x.fillStyle = "#2563eb"; x.fillText("← ham", 34, H - 40); x.fillStyle = "#e11d48"; x.fillText("spam →", X(hi) - 66, H - 40);
+    x.strokeStyle = "#0f172a"; x.setLineDash([3, 4]); x.beginPath(); x.moveTo(X(0), 0); x.lineTo(X(0), H - 34); x.stroke(); x.setLineDash([]);
+    segs.slice(0, shown).forEach(([a, b, lab], i) => { const y = 14 + i * RH, col = b >= a ? "#e11d48" : "#2563eb"; x.strokeStyle = col; x.fillStyle = col; x.lineWidth = 6; x.beginPath(); x.moveTo(X(a), y + 8); x.lineTo(X(b), y + 8); x.stroke();
+      x.beginPath(); const dir = b >= a ? 1 : -1; x.moveTo(X(b) + dir * 8, y + 8); x.lineTo(X(b) - dir * 2, y); x.lineTo(X(b) - dir * 2, y + 16); x.fill();
+      x.font = "15px " + MONO; x.fillStyle = "#0f172a"; x.fillText(lab, Math.max(X(a), X(b)) + 16, y + 13); });
+    if (shown >= segs.length) { x.fillStyle = pcol(sig(end)); x.beginPath(); x.arc(X(end), H - 34, 9, 0, 7); x.fill(); x.strokeStyle = "#0f172a"; x.lineWidth = 2; x.stroke(); } }
+  (function step() { draw(); if (shown < segs.length) { shown++; later(step, 260); } else draw(); })();
+  return cv;
+}
+function sigmoidPlot(z) {
+  const W = 620, H = 300, [cv, x] = canvas(W, H), X = v => 40 + (v + 10) / 20 * (W - 70), Y = p => H - 30 - p * (H - 60);
+  tween(1000, t => { x.clearRect(0, 0, W, H); x.strokeStyle = "#e2e8f0"; x.lineWidth = 1; x.beginPath(); x.moveTo(40, Y(.5)); x.lineTo(W - 30, Y(.5)); x.moveTo(X(0), 20); x.lineTo(X(0), H - 30); x.stroke();
+    x.strokeStyle = "#0f172a"; x.lineWidth = 3; x.beginPath(); for (let v = -10; v <= 10; v += .1) v === -10 ? x.moveTo(X(v), Y(sig(v))) : x.lineTo(X(v), Y(sig(v))); x.stroke();
+    const zc = Math.max(-10, Math.min(10, z)) * t; x.strokeStyle = "#7c3aed"; x.setLineDash([4, 4]); x.beginPath(); x.moveTo(X(zc), H - 30); x.lineTo(X(zc), Y(sig(zc))); x.lineTo(40, Y(sig(zc))); x.stroke(); x.setLineDash([]);
+    x.fillStyle = pcol(sig(zc)); x.beginPath(); x.arc(X(zc), Y(sig(zc)), 10, 0, 7); x.fill(); x.strokeStyle = "#0f172a"; x.lineWidth = 2; x.stroke();
+    x.font = "15px " + MONO; x.fillStyle = "#64748b"; x.fillText("0%", 8, Y(0) + 5); x.fillText("100%", 0, Y(1) + 5); x.fillText("50%", 4, Y(.5) + 5); x.fillText("logit →", W - 90, H - 8); });
+  return cv;
+}
+
+// ---------- Naive Bayes ----------
+page({ id: "nb", title: "Naive Bayes", rail: ["Naive Bayes", "the baseline"], lane: "nb", mount(v, d) {
+  const nb = d.nb, feats = nb.features.slice(0, 7), rest = nb.features.slice(7), restSum = rest.reduce((s, f) => s + f.contribution, 0);
+  const segs = [[0, nb.prior_logit, `prior ${fx(nb.prior_logit)} (spam is rare)`]]; let cur = nb.prior_logit;
+  feats.forEach(f => { segs.push([cur, cur + f.contribution, `"${f.feature}" ${fx(f.contribution)}`]); cur += f.contribution; });
+  if (rest.length) { segs.push([cur, cur + restSum, `${rest.length} smaller ${fx(restSum)}`]); cur += restSum; }
+  const nSeg = segs.length, box = h("div", { class: "viz" }), txt = h("div", { class: "bigtext", style: { fontSize: "22px" } });
+  v.append(txt, box);
+  const contrib = Object.fromEntries(nb.features.filter(f => !f.bigram).map(f => [f.feature, f.contribution]));
+  const ntoks = d.tokens.naive_bayes.tokens;
+  return { n: nSeg + 2, show(k) {
+    const added = new Set(feats.slice(0, Math.max(0, k - 1)).flatMap(f => f.feature.split(" "))); if (k > feats.length + 1) Object.keys(contrib).forEach(w => added.add(w));
+    const out = []; let last = 0;
+    ntoks.forEach(t => { if (t.start > last) out.push(d.text.slice(last, t.start)); const on = added.has(t.text), unk = t.known === false && k >= nSeg;
+      out.push(h("span", { style: { background: on ? dcol(contrib[t.text] ?? 0, 1) : "", borderRadius: "4px", textDecoration: unk ? "line-through" : "", color: unk ? "#94a3b8" : "" } }, d.text.slice(t.start, t.end))); last = t.end; });
+    out.push(d.text.slice(last)); txt.replaceChildren(...out);
+    box.replaceChildren();
+    if (k < nSeg) { box.append(numberLine(segs.slice(0, k + 1), segs[k][1])); const s = segs[k];
+      return { cap: k === 0 ? `start from the prior: ${fx(nb.prior_logit)} because only 12% of training SMS are spam` : `${s[2]} → total ${fx(s[1])}`, toast: k === 0 ? "No network: Naive Bayes trains in 0.17 s (the CNN-LSTM: 4.5 s)" : k === 1 ? "Each word adds its evidence: how much more often it appears in spam than in ham" : null }; }
+    if (k === nSeg) { box.append(sigmoidPlot(nb.logit)); return { cap: `σ(${fx(nb.logit)}) = ${pct(nb.prob)}`, toast: nb.unknown.length ? `Never-seen words (${nb.unknown.slice(0, 3).join(", ")}) add nothing: struck out above` : null }; }
+    box.append(stamp(nb.prob)); return { cap: `Naive Bayes says ${nb.prob >= .5 ? "spam" : "ham"}`, toast: "It only adds up words: it never sees word order" };
+  } };
+} });
+
+// ---------- attack ----------
+page({ id: "attack", title: "Obfuscation attack", rail: ["Attack", "disguised spam"], lane: "out", mount(v, d) {
+  const sim = d.sim, a = sim ? d : getData(F.presets["Clear spam"].text), b = sim ? getData(leet(state.text)) : getData(F.presets["Obfuscated spam"].text);
+  const hl = t => t.split(/(\S+)/).map(w => /[a-z]/i.test(w) && /[0-9]|\.[a-z]/i.test(w) ? h("span", {}, ...[...w].map(ch => /[0-9.]/.test(ch) ? h("span", { style: { background: "#fecdd3", borderRadius: "3px" } }, ch) : ch)) : w);
+  const left = h("div", { style: { display: "grid", gap: "16px", justifyItems: "center" } }), right = h("div", { style: { display: "grid", gap: "16px", justifyItems: "center" } });
+  v.append(h("div", { class: "two" }, left, right));
+  const base = ["naive_bayes", "cnn_lstm_word", "cnn_lstm_bpe"], aug = ["naive_bayes_aug", "cnn_lstm_word_aug", "cnn_lstm_bpe_aug"];
+  const gs = (dd, ms) => h("div", { class: "gauges" }, ms.map((m, i) => gaugeSmall(NAMES[m], dd.predict[m][0], i * 150)));
+  return { n: 4, show(k) {
+    left.replaceChildren(h("h3", {}, "normal spam"), h("div", { class: "bubble", style: { fontSize: "19px" } }, a.text), gs(a, k >= 3 ? aug : base));
+    right.replaceChildren(h("h3", {}, "disguised spam"));
+    if (k >= 1) right.append(h("div", { class: "bubble", style: { fontSize: "19px", animation: "pop .4s both" } }, ...hl(b.text)));
+    if (k >= 2) right.append(gs(b, k >= 3 ? aug : base));
+    const w = b.predict.cnn_lstm_word[0], bp = b.predict.cnn_lstm_bpe[0];
+    if (k === 0) return { cap: "all three models catch a normal spam message" };
+    if (k === 1) return { cap: "spammers swap letters for look-alikes: 0 for o, 4 for a, 3 for e, 1 for i", toast: "Extension 1 of the brief: test robustness against obfuscation" };
+    if (k === 2) return { cap: `words: ${pct(w)} · BPE: ${pct(bp)} · Naive Bayes: ${pct(b.predict.naive_bayes[0])}`, toast: w < .5 ? `"pr1ze" is unknown to the word model, so it misses the spam` : null };
+    return { cap: "models trained on obfuscated copies too (\"+ aug.\")", toast: "One message is an anecdote: the next page measures it on 1 032 test messages" };
+  } };
+} });
+function gaugeSmall(name, p, delay) { const g = gauge(name, p, delay); g.style.gridTemplateColumns = "200px 220px 80px"; g.style.fontSize = "16px"; return g; }
+
+// ---------- results ----------
+page({ id: "res", title: "Results", rail: ["Results", "1 032 test SMS"], lane: "out", mount(v) {
+  const V = F.results.variants, S = F.results.strengths, base = ["naive_bayes", "cnn_lstm_word", "cnn_lstm_bpe"], aug = ["naive_bayes_aug", "cnn_lstm_word_aug", "cnn_lstm_bpe_aug"];
+  const COL = { naive_bayes: "#475569", cnn_lstm_word: "#2563eb", cnn_lstm_bpe: "#7c3aed", naive_bayes_aug: "#475569", cnn_lstm_word_aug: "#2563eb", cnn_lstm_bpe_aug: "#7c3aed" };
+  const W = Math.min(VW(), 1150), H = 460, [cv, x] = canvas(W, H), l = 60, rr = 230, b = 50, t = 16;
+  const X = s => l + s / .75 * (W - l - rr), Y = f => t + (1 - (f - .35) / .65) * (H - t - b), f1 = (m, s) => V[m].robustness.find(r => r.strength === s).metrics.f1.mean;
+  v.append(cv);
+  function draw(upto, showAug, prog = 1) {
+    x.clearRect(0, 0, W, H); x.font = "15px " + MONO; x.strokeStyle = "#e2e8f0"; x.lineWidth = 1; x.fillStyle = "#64748b";
+    for (const f of [.4, .5, .6, .7, .8, .9, 1]) { x.beginPath(); x.moveTo(l, Y(f)); x.lineTo(W - rr, Y(f)); x.stroke(); x.fillText(f.toFixed(1), 14, Y(f) + 5); }
+    S.forEach(s => x.fillText(Math.round(s * 100) + "%", X(s) - 14, H - 24)); x.fillText("share of words obfuscated →", W - rr - 280, H - 4); x.fillText("F1", 14, t + 2);
+    const line = (m, n, dash) => { const pts = S.slice(0, n + 1).map(s => [X(s), Y(f1(m, s))]); x.strokeStyle = COL[m]; x.lineWidth = 3.5; x.setLineDash(dash ? [7, 6] : []); x.beginPath(); pts.forEach(([a, c], i) => i ? x.lineTo(a, c) : x.moveTo(a, c)); x.stroke(); x.setLineDash([]);
+      pts.forEach(([a, c]) => { x.fillStyle = COL[m]; x.beginPath(); x.arc(a, c, 5, 0, 7); x.fill(); });
+      const [a, c] = pts[pts.length - 1]; x.font = "15px " + SANS; x.fillStyle = COL[m]; if (n === S.length - 1) x.fillText(`${NAMES[m]}  ${f1(m, S[n]).toFixed(2)}`, a + 12, c + 5); };
+    base.forEach(m => line(m, upto, false)); if (showAug) aug.forEach(m => line(m, S.length - 1, true));
+  }
+  return { n: S.length + 1, show(k) {
+    const upto = Math.min(k, S.length - 1), s = S[upto];
+    draw(upto, k === S.length);
+    if (k === S.length) return { cap: "dashed: the same models trained with obfuscated copies added", toast: `Training on disguised spam: BPE ${f1("cnn_lstm_bpe", .5).toFixed(2)} → ${f1("cnn_lstm_bpe_aug", .5).toFixed(2)} at 50%` };
+    return { cap: `${Math.round(s * 100)}% of words obfuscated · F1: Naive Bayes ${f1("naive_bayes", s).toFixed(2)} · words ${f1("cnn_lstm_word", s).toFixed(2)} · BPE ${f1("cnn_lstm_bpe", s).toFixed(2)}`,
+      toast: k === 0 ? "Clean test set: the simple Naive Bayes is already the best (F1 0.93)" : s === .5 ? "Surprise: BPE alone is the least robust, not the most" : null };
+  } };
+} });
+
+// =====================================================================================
+// shell
+// =====================================================================================
+const variant = () => { const v = new URLSearchParams(location.search).get("variant"); return v === "B" ? "B" : "A"; };
+const pagesFor = () => variant() === "B" ? PAGES.filter(p => p.id !== "arch") : PAGES;
+let cur = null, playing = null;
+function goPage(id) { const i = pagesFor().findIndex(p => p.id === id); if (i >= 0) enter(i, 0); }
+function render() { enter(state.page, 0); }
+function enter(i, k = 0) {
+  clearTimers(); stop(); const pages = pagesFor(); state.page = Math.max(0, Math.min(pages.length - 1, i)); state.seen.add(state.page);
+  const p = pages[state.page], d = D();
+  const app = $("#app"); app.className = variant(); app.replaceChildren();
+  const tabs = variant() === "A" ? h("div", { class: "tabs" }, pages.map((q, j) => h("button", { class: (j === state.page ? "on" : "") + (state.seen.has(j) ? " seen" : ""), onclick: () => enter(j) }, `${j + 1} ${q.title}`))) : h("div", { class: "sp" });
+  const seg = h("div", { class: "seg", style: { opacity: p.model ? 1 : .35 } }, [["cnn_lstm_word", "words"], ["cnn_lstm_bpe", "BPE"]].map(([m, t]) => h("button", { class: state.model === m ? "on" : "", onclick: () => { state.model = m; render(); } }, t)));
+  app.append(h("header", {}, h("span", { class: "brand" }, "SMS Spam Detection"), tabs, h("span", { class: "sp" }), d.sim ? h("span", { class: "tag" }, "simulated") : "", seg));
+  const body = h("div", { class: "body" }); app.append(body);
+  if (variant() === "B") body.append(rail(pages));
+  const view = h("div", { class: "viz" }), cap = h("div", { class: "caption" });
+  body.append(h("main", { class: "page" }, h("h1", {}, p.title, p.model ? h("small", {}, M() === "cnn_lstm_word" ? "word tokens" : "BPE sub-words") : ""), view, cap));
+  cur = p.mount(view, d); cur.cap = cap;
+  const n = h("span", { class: "n" });
+  const pb = h("button", { class: "btn", onclick: () => playing ? stop() : play() }, "▶▶ play");
+  app.append(h("div", { class: "ctrl" }, h("button", { class: "btn", title: "restart this step", onclick: () => setK(0) }, "⟲"), h("button", { class: "btn", onclick: back }, "◀"), n, h("button", { class: "btn go", onclick: next }, "step ▶"), pb));
+  cur.n_el = n; cur.pb = pb;
+  setK(Math.min(k, cur.n - 1), 0);
+  switcher();
+}
+function setK(k, dir) { clearTimers(); state.k = Math.max(0, Math.min(cur.n - 1, k)); const r = cur.show(state.k) || {}; cur.cap.innerHTML = ""; cur.cap.textContent = r.cap || ""; if (dir > 0 && r.toast) toast(r.toast); cur.n_el.textContent = `${state.k + 1} / ${cur.n}`; }
+function next() { if (state.k < cur.n - 1) setK(state.k + 1, 1); else if (state.page < pagesFor().length - 1) enter(state.page + 1, 0); }
+function back() { if (state.k > 0) setK(state.k - 1, -1); else if (state.page > 0) enter(state.page - 1, 999); }
+function play() { if (state.k >= cur.n - 1) setK(0); playing = setInterval(() => { if (state.k >= cur.n - 1) return stop(); setK(state.k + 1, 1); }, 1100); cur.pb.textContent = "❚❚ pause"; }
+function stop() { if (playing) clearInterval(playing); playing = null; if (cur && cur.pb) cur.pb.textContent = "▶▶ play"; }
+function rail(pages) {
+  const r = h("nav", { class: "rail" });
+  const lanes = [["Input", ["data", "msg"]], ["CNN-LSTM", ["tok", "bpe", "emb", "conv", "pool", "lstm", "out"]], ["Baseline", ["nb"]], ["Evaluation", ["attack", "res"]]];
+  for (const [name, ids] of lanes) { r.append(h("div", { class: "lane" }, name));
+    ids.forEach((id, j) => { const i = pages.findIndex(p => p.id === id), p = pages[i]; if (j && name === "CNN-LSTM") r.append(h("div", { class: "ar" }, "↓"));
+      r.append(h("button", { class: i === state.page ? "on" : "", onclick: () => enter(i) }, p.rail[0], h("small", {}, p.rail[1]))); }); }
+  return r;
+}
+function switcher() {
+  $("#switch").replaceChildren(h("span", {}, "PROTOTYPE"), ...[["A", "Slides"], ["B", "Rail"]].map(([k, n]) => h("button", { class: k === variant() ? "on" : "", onclick: () => { const id = pagesFor()[state.page].id; history.replaceState(null, "", "?variant=" + k); const i = pagesFor().findIndex(p => p.id === id); enter(Math.max(0, i)); } }, `${k} · ${n}`)), h("span", {}, "V"));
+}
+addEventListener("keydown", e => {
+  if (/TEXTAREA|INPUT/.test(document.activeElement.tagName)) return;
+  if (["ArrowRight", " ", "PageDown"].includes(e.key)) { e.preventDefault(); next(); }
+  else if (["ArrowLeft", "PageUp"].includes(e.key)) { e.preventDefault(); back(); }
+  else if (e.key === "p") playing ? stop() : play();
+  else if (e.key === "v") $("#switch button:not(.on)").click();
+});
+const q0 = new URLSearchParams(location.search);
+if (q0.get("text")) state.text = q0.get("text");
+if (q0.get("model") === "bpe") state.model = "cnn_lstm_bpe";
+{ const i = pagesFor().findIndex(p => p.id === q0.get("page")); enter(i < 0 ? 0 : i, +(q0.get("k") || 0)); }
+</script>
+</body>
+</html>

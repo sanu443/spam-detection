@@ -1,0 +1,417 @@
+<!DOCTYPE html>
+<!-- PROTOTYPE (round 6), throwaway. A LaTeX-paper look for a fullscreen talk: each screen is a 16:9 page with
+     serif text, numbered equations, TikZ/pgfplots-style figures you can interact with.
+     ?variant=A (Article: text above figure) | B (Spread: text left, figure right). Keys: ← → pages, F fullscreen,
+     H hides the prototype bar, V switches variant. Real model outputs from fixture.js (word tokenizer). -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SMS spam detection · prototype round 6 (paper)</title>
+<script src="fixture.js"></script>
+<style>
+:root { --serif:"CMU Serif","Latin Modern Roman","Palatino Linotype",Palatino,"Book Antiqua",Georgia,serif; --tt:"CMU Typewriter Text","Latin Modern Mono",Consolas,monospace;
+  --spam:#b22222; --ham:#1f3f9f; --gray:#8c8c8c; }
+* { box-sizing:border-box; }
+html,body { margin:0; height:100%; background:#fff; overflow:hidden; }
+body { font-family:var(--serif); color:#111; }
+#stage { position:fixed; inset:0; display:flex; align-items:center; justify-content:center; }
+.page { width:1600px; height:900px; flex:none; position:relative; padding:58px 110px 56px; display:flex; flex-direction:column; transform-origin:center; background:#fff; }
+.rh { position:absolute; top:22px; left:110px; right:110px; display:flex; justify-content:space-between; align-items:baseline; font-size:17px; border-bottom:.8px solid #000; padding-bottom:4px; }
+.rh .sc { font-variant:small-caps; letter-spacing:.04em; }
+.rh select { font:italic 17px var(--serif); border:0; background:none; cursor:pointer; padding:0; text-align:right; }
+.rf { position:absolute; bottom:18px; left:0; right:0; text-align:center; font-size:15px; color:#999; }
+h2 { font-size:38px; font-weight:700; margin:18px 0 10px; letter-spacing:-.005em; }
+p { font-size:23px; line-height:1.42; margin:0 0 10px; text-align:justify; hyphens:auto; }
+.eq { display:flex; align-items:center; font-size:25px; margin:8px 0 12px; }
+.eq .body { flex:1; text-align:center; }
+.eq .no { font-size:22px; }
+var, .mi { font-style:italic; }
+sub, sup { font-size:.68em; }
+.tt { font-family:var(--tt); }
+.sc { font-variant:small-caps; }
+figure { margin:0; flex:1; display:flex; flex-direction:column; min-height:0; }
+.figbody { flex:1; min-height:0; display:flex; align-items:center; justify-content:center; gap:40px; }
+.figbody svg { max-width:100%; max-height:100%; font-family:var(--serif); overflow:visible; }
+figcaption { font-size:19px; line-height:1.4; text-align:center; margin-top:8px; }
+figcaption b { font-weight:700; }
+.remark { font-size:21px; line-height:1.42; margin-top:6px; text-align:center; min-height:30px; }
+.remark i:first-child { font-weight:700; font-style:italic; }
+.ctrl { display:flex; gap:22px; justify-content:center; align-items:center; font-size:19px; margin-top:6px; }
+.ctrl button { font:inherit; font-variant:small-caps; letter-spacing:.04em; background:none; border:0; border-bottom:1px solid #000; padding:0 2px; cursor:pointer; }
+.ctrl button:disabled { color:#aaa; border-color:#ccc; cursor:default; }
+.ctrl select { font:inherit; border:0; border-bottom:1px solid #000; background:none; cursor:pointer; }
+input[type=range] { -webkit-appearance:none; appearance:none; width:360px; height:1px; background:#000; }
+input[type=range]::-webkit-slider-thumb { -webkit-appearance:none; width:13px; height:13px; border:1.2px solid #000; background:#fff; border-radius:50%; cursor:pointer; }
+.hov { cursor:pointer; }
+.hov:hover rect.n, .on rect.n { fill:#ececec; }
+.on rect.n { stroke-width:2.4; }
+
+/* token nodes (HTML, TikZ look) */
+.msgbox { border:.8px solid #000; padding:12px 18px; font-family:var(--tt); font-size:23px; max-width:1300px; margin:0 auto; line-height:1.5; }
+.msgbox span.hl { background:#e6e6e6; outline:1px solid #000; }
+.nodes { display:flex; flex-wrap:wrap; gap:14px 12px; justify-content:center; max-width:1340px; margin:0 auto; }
+.tn { display:flex; flex-direction:column; align-items:center; cursor:default; }
+.tn b { font:400 22px var(--tt); border:1px solid #000; padding:3px 8px; white-space:pre; }
+.tn i { font-size:18px; margin-top:4px; }
+.tn.pad b { border-style:dashed; color:#777; }
+.tn.unk b { border-style:dashed; border-width:1.6px; }
+.tn.unk i { color:var(--spam); }
+.tn:hover b, .tn.on b { background:#e6e6e6; }
+
+/* booktabs */
+table.bt { border-collapse:collapse; font-size:22px; margin:0 auto; }
+table.bt td, table.bt th { padding:6px 20px; text-align:right; }
+table.bt td:first-child, table.bt th:first-child { text-align:left; }
+table.bt thead tr:first-child th { border-top:1.6px solid #000; }
+table.bt thead tr:last-child th { border-bottom:.8px solid #000; font-weight:400; }
+table.bt tbody tr:last-child td { border-bottom:1.6px solid #000; }
+table.bt td.b { font-weight:700; }
+table.bt th.click { cursor:pointer; }
+table.bt th { white-space:nowrap; }
+table.bt .sel { background:#f1f1f1; }
+
+/* title page */
+.title { text-align:center; margin-top:60px; }
+.title h1 { font-size:50px; font-weight:400; margin:0 0 18px; line-height:1.15; }
+.title .au { font-size:24px; }
+.title .abs { width:1060px; margin:36px auto 0; }
+.title .abs h3 { font-size:20px; font-weight:700; margin:0 0 6px; }
+.title .abs p { font-size:21px; }
+
+/* variant B: spread */
+.B .page { display:grid; grid-template-columns:500px minmax(0,1fr); column-gap:50px; padding:70px 60px 40px; }
+.B .rh { left:60px; right:60px; }
+.B .page > .left { display:flex; flex-direction:column; }
+.B .page > figure { grid-column:2; }
+.B p { font-size:22px; }
+.B .remark { text-align:left; margin-top:18px; border-left:1.5px solid #000; padding-left:14px; }
+.B .eq { font-size:23px; }
+.B .page.full { display:flex; }
+
+.pbar { position:fixed; bottom:10px; right:12px; display:flex; gap:2px; background:#111; padding:3px; border-radius:6px; font:12px system-ui,sans-serif; z-index:9; }
+.pbar span { color:#999; padding:4px 7px; }
+.pbar button { border:0; background:none; color:#ddd; padding:4px 8px; border-radius:4px; cursor:pointer; font:inherit; }
+.pbar button.on { background:#fff; color:#111; }
+body.nobar .pbar { display:none; }
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<div class="pbar" id="pbar"></div>
+<script>
+const F = window.FIXTURE, V = F.results.variants;
+const fix = s => s.replace(/�/g, '£');
+const q = new URLSearchParams(location.search);
+let variant = q.get('variant') === 'B' ? 'B' : 'A';
+let msg = F.presets[q.get('msg')] ? q.get('msg') : 'Clear spam';
+const seen = new Set();
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const pct = p => (p * 100).toFixed(p > .995 || p < .005 ? 2 : 1) + '%';
+const h = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
+const later = (f, ms) => setTimeout(f, ms);
+function D() { const P = F.presets[msg], C = P.cnn.cnn_lstm_word, s0 = C.slots.findIndex(Boolean); return { P, C, s0, toks: C.slots.slice(s0), j0: Math.floor(s0 / 2) }; }
+function topFilters(C, s0) { return C.conv.map((r, f) => [f, Math.max(...r.slice(s0))]).sort((a, b) => b[1] - a[1]).slice(0, 4); }
+let filt = null;
+
+// ---------- TikZ / pgfplots helpers ----------
+const DEFS = `<defs><marker id="ar" viewBox="0 0 10 8" refX="9" refY="4" markerWidth="11" markerHeight="9" orient="auto-start-reverse"><path d="M0,0 L10,4 L0,8 L2.5,4 z" fill="#000"/></marker>
+<pattern id="hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="7" stroke="#000" stroke-width="1.1"/></pattern></defs>`;
+const svg = (w, hh, body, st = '') => `<svg viewBox="0 0 ${w} ${hh}" width="${w}" style="${st}">${DEFS}${body}</svg>`;
+const T = (x, y, s, o = {}) => `<text x="${x}" y="${y}" text-anchor="${o.a || 'middle'}" font-size="${o.fs || 20}"${o.it ? ' font-style="italic"' : ''}${o.b ? ' font-weight="700"' : ''}${o.tt ? ' font-family="Consolas,monospace"' : ''} fill="${o.c || '#000'}"${o.extra || ''}>${s}</text>`;
+const N = (cx, cy, w, hh, label, o = {}) => `<g class="${o.cls || ''}"${o.attr || ''}><rect class="n" x="${cx - w / 2}" y="${cy - hh / 2}" width="${w}" height="${hh}" fill="${o.fill || '#fff'}" stroke="#000" stroke-width="${o.thick ? 2.4 : 1.1}"${o.dash ? ' stroke-dasharray="5 3"' : ''} rx="${o.r || 0}"/>${T(cx, cy + (o.fs || 20) * .34, label, o)}</g>`;
+const A = (x1, y1, x2, y2, o = {}) => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#000" stroke-width="${o.w || 1.1}"${o.dash ? ' stroke-dasharray="5 3"' : ''} marker-end="url(#ar)"/>`;
+const L = (x1, y1, x2, y2, o = {}) => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${o.c || '#000'}" stroke-width="${o.w || 1}"${o.dash ? ` stroke-dasharray="${o.dash}"` : ''}/>`;
+function axis(o) {
+  const X = v => o.x + (v - o.xmin) / (o.xmax - o.xmin) * o.w, Y = v => o.y + o.h - (v - o.ymin) / (o.ymax - o.ymin) * o.h;
+  let s = `<rect x="${o.x}" y="${o.y}" width="${o.w}" height="${o.h}" fill="none" stroke="#000" stroke-width="1"/>`;
+  (o.xt || []).forEach(([v, lab]) => { const x = X(v); s += L(x, o.y + o.h, x, o.y + o.h - 6) + L(x, o.y, x, o.y + 6) + T(x, o.y + o.h + 24, lab, { fs: 17 }); });
+  (o.yt || []).forEach(([v, lab]) => { const y = Y(v); s += L(o.x, y, o.x + 6, y) + L(o.x + o.w, y, o.x + o.w - 6, y) + T(o.x - 9, y + 6, lab, { fs: 17, a: 'end' }); });
+  if (o.xl) s += T(o.x + o.w / 2, o.y + o.h + 54, o.xl, { fs: 19 });
+  if (o.yl) s += `<text x="${o.x - 62}" y="${o.y + o.h / 2}" font-size="19" text-anchor="middle" transform="rotate(-90 ${o.x - 62} ${o.y + o.h / 2})">${o.yl}</text>`;
+  return { X, Y, s };
+}
+const MARK = {
+  circle: (x, y, c, r = 5) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${c}" stroke="${c}"/>`,
+  square: (x, y, c, r = 5) => `<rect x="${x - r}" y="${y - r}" width="${2 * r}" height="${2 * r}" fill="${c}"/>`,
+  tri: (x, y, c, r = 6) => `<path d="M${x},${y - r} L${x + r},${y + r * .8} L${x - r},${y + r * .8} z" fill="${c}"/>`,
+  diamond: (x, y, c, r = 6) => `<path d="M${x},${y - r} L${x + r},${y} L${x},${y + r} L${x - r},${y} z" fill="none" stroke="${c}" stroke-width="1.6"/>`,
+};
+
+// ---------- pages ----------
+const PAGES = [
+{ id:'title', full:true, build(pg) {
+  const t = h('div', 'title');
+  t.innerHTML = `<h1>Detecting SMS Spam with a Hybrid CNN-LSTM<br>and a Naive Bayes Baseline</h1><div class="au">Deep Learning &middot; Project 4.6</div><div class="au" style="font-size:20px;margin-top:6px">December 2026</div>
+  <div class="abs"><h3>Abstract</h3><p>We classify text messages as <em>spam</em> or <em>ham</em> with a convolutional-recurrent network and compare it with multinomial Naive Bayes on the SMS Spam Collection. Each step of the network is shown on a real message, with the model's actual intermediate values. We then disguise spam words and measure how each model's F1 score degrades, with whole-word and sub-word tokenization.</p></div>`;
+  pg.append(t);
+  const fg = h('figure'); fg.style.marginTop = '26px';
+  const stages = [['SMS', 'raw text', null], ['Tokenizer', '33 ids', 'tokens'], ['Embedding', '33 × 128', 'embed'], ['Conv1D', '33 × 64', 'conv'], ['MaxPool', '17 × 64', 'pool'], ['LSTM', '64', 'lstm'], ['Dense + σ', '1', 'decision']];
+  let s = '', x = 80; const xs = [];
+  stages.forEach(([nm, sh, go], i) => { const w = i ? 150 : 90; xs.push([x, w]); s += N(x + w / 2, 60, w, 52, nm, { cls: go ? 'hov' : '', attr: go ? ` data-go="${go}"` : '' }) + (i ? T(x + w / 2, 112, sh, { fs: 16, it: true }) : ''); if (i) s += A(xs[i - 1][0] + xs[i - 1][1], 60, x, 60); x += w + 38; });
+  s += A(x - 38, 60, x - 4, 60) + T(x + 10, 67, 'ŷ', { it: true, a: 'start', fs: 24 });
+  const nbx = xs[2][0], nbw = xs[3][0] + 150 - xs[2][0], yx = x + 10;
+  s += `<path d="M${80 + 45},86 L${80 + 45},190 L${xs[1][0]},190" fill="none" stroke="#000" stroke-width="1.1" marker-end="url(#ar)"/>`;
+  s += N(xs[1][0] + 75, 190, 150, 52, 'TF-IDF', { cls: 'hov', attr: ' data-go="nb"' }) + A(xs[1][0] + 150, 190, nbx, 190) + N(nbx + nbw / 2, 190, nbw, 52, 'Multinomial Naive Bayes', { cls: 'hov', attr: ' data-go="nb"' }) + A(nbx + nbw, 190, yx - 6, 190);
+  s += T(yx, 197, 'ŷ<tspan font-size="15" dy="5">NB</tspan>', { it: true, fs: 24, a: 'start' });
+  s += T(30, 64, 'CNN-LSTM', { a: 'end', fs: 17, extra: ' font-variant="small-caps"' }) + T(xs[1][0] - 10, 160, 'baseline', { a: 'end', fs: 17, extra: ' font-variant="small-caps"' });
+  const fb = h('div', 'figbody', svg(1400, 230, s));
+  fg.append(fb, h('figcaption', null, '<b>Figure 1:</b> The two models compared. Click a block to open its page.'));
+  pg.append(fg);
+  fb.querySelectorAll('[data-go]').forEach(g => g.onclick = () => goId(g.dataset.go));
+}},
+{ id:'data', title:'Data',
+  text:'The SMS Spam Collection holds 5,574 labelled messages. After removing 415 duplicates, 5,159 remain, split once into training, validation and test sets with the same share of spam in each. Spam is the minority class, so accuracy alone would flatter a model that never flags anything; we report F1 instead.',
+  eq:'F<sub>1</sub> = 2 · <var>P</var> · <var>R</var> / (<var>P</var> + <var>R</var>)',
+  fig(fb, cap, rem) {
+    const S = F.dataset.splits; let s = ''; const mx = S.train.messages;
+    [['train', 'Training'], ['val', 'Validation'], ['test', 'Test']].forEach(([k, nm], i) => {
+      const y = 40 + i * 70, w = S[k].messages / mx * 480, ws = w * S[k].spam_ratio;
+      s += T(150, y + 26, nm, { a: 'end' }) + `<rect x="170" y="${y}" width="${w - ws}" height="40" fill="#fff" stroke="#000"/><rect x="${170 + w - ws}" y="${y}" width="${ws}" height="40" fill="url(#hatch)" stroke="#000"/>` + T(180 + w, y + 26, S[k].messages.toLocaleString('en'), { a: 'start', fs: 18 });
+    });
+    s += `<rect x="170" y="262" width="22" height="16" fill="#fff" stroke="#000"/>` + T(200, 276, 'ham', { a: 'start', fs: 17 }) + `<rect x="260" y="262" width="22" height="16" fill="url(#hatch)" stroke="#000"/>` + T(290, 276, 'spam (12.4 %)', { a: 'start', fs: 17 });
+    const Hh = F.dataset.length_histogram, e = Hh.bin_edges_words, th = Hh.ham.reduce((a, b) => a + b), ts = Hh.spam.reduce((a, b) => a + b);
+    const ax = axis({ x: 860, y: 20, w: 520, h: 230, xmin: 0, xmax: 55, ymin: 0, ymax: 0.6, xt: [0, 10, 20, 30, 40, 50].map(v => [v, v]), yt: [0, .2, .4, .6].map(v => [v, v * 100 + ' %']), xl: 'message length (words)', yl: 'share of class' });
+    let b = ax.s; Hh.ham.forEach((c, i) => { const x0 = ax.X(e[i]) + 4, w = (ax.X(e[i + 1]) - ax.X(e[i])) / 2 - 4;
+      b += `<rect class="bin" data-i="${i}" x="${x0}" y="${ax.Y(c / th)}" width="${w}" height="${ax.Y(0) - ax.Y(c / th)}" fill="#fff" stroke="#000"/><rect class="bin" data-i="${i}" x="${x0 + w}" y="${ax.Y(Hh.spam[i] / ts)}" width="${w}" height="${ax.Y(0) - ax.Y(Hh.spam[i] / ts)}" fill="url(#hatch)" stroke="#000"/>`; });
+    fb.innerHTML = svg(1400, 330, T(440, 18, '(a) the three splits', { fs: 18, it: true }) + s + b + T(1120, 324, '(b) length by class', { fs: 18, it: true }));
+    cap.innerHTML = '<b>Figure 2:</b> (a) Split sizes; hatched = spam. (b) Distribution of message length per class. Hover a bar.';
+    const msg0 = '<i>Observation.</i> Median spam is 27 words, median ham 11: length alone is already a strong cue.';
+    rem.innerHTML = msg0;
+    fb.querySelectorAll('.bin').forEach(r => { r.style.cursor = 'pointer'; r.onmouseenter = () => { const i = +r.dataset.i; rem.innerHTML = `<i>${e[i]}–${e[i + 1]} words.</i> ${Hh.ham[i]} ham (${(Hh.ham[i] / th * 100).toFixed(1)} %), ${Hh.spam[i]} spam (${(Hh.spam[i] / ts * 100).toFixed(1)} %).`; }; r.onmouseleave = () => rem.innerHTML = msg0; });
+  }},
+{ id:'tokens', title:'Tokenization',
+  text:'The network reads numbers, not letters. The text is lower-cased and split into words; each word is replaced by its rank in a 5,000-word vocabulary learned from the training set. Words never seen in training share one id, <span class="tt">UNK</span> = 1. The sequence is padded on the left with zeros to a fixed length <var>T</var> = 33.',
+  eq:'<var>x</var> = (<var>x</var><sub>1</sub>, …, <var>x</var><sub><var>T</var></sub>),&nbsp;&nbsp; <var>x</var><sub><var>t</var></sub> ∈ {0, 1, …, 4 999}',
+  fig(fb, cap, rem) {
+    const { P, s0 } = D(), tk = P.tokens.cnn_lstm_word.tokens, txt = fix(P.text);
+    const box = h('div'), mb = h('div', 'msgbox'); let last = 0, html = '';
+    tk.forEach((t, i) => { html += esc(txt.slice(last, t.start)) + `<span data-i="${i}">${esc(txt.slice(t.start, t.end))}</span>`; last = t.end; }); mb.innerHTML = html + esc(txt.slice(last));
+    const nd = h('div', 'nodes'); nd.style.marginTop = '34px';
+    nd.append(h('div', 'tn pad', `<b>0 × ${s0}</b><i>padding</i>`));
+    const tns = tk.map((t, i) => { const e = h('div', 'tn' + (t.known ? '' : ' unk'), `<b>${esc(t.text)}</b><i>${t.known ? t.id : 'UNK = 1'}</i>`); e.style.opacity = 0; e.style.transition = 'opacity .3s'; nd.append(e); return e; });
+    box.append(mb, h('div', null, `<div style="text-align:center;font-size:30px;margin-top:14px">↓</div>`), nd); fb.append(box);
+    cap.innerHTML = '<b>Figure 3:</b> The message as the model receives it. Hover a token to find it in the text; dashed = unknown word.';
+    const unk = tk.filter(t => !t.known).map(t => t.text);
+    const r0 = `<i>Observation.</i> ${tk.length} tokens; ` + (unk.length ? `${unk.length} unknown (<span class="tt">${esc(unk.join(', '))}</span>), so the model cannot use ${unk.length > 1 ? "them" : "it"}.` : 'all are in the vocabulary.');
+    rem.innerHTML = r0;
+    tns.forEach((e, i) => { e.onmouseenter = () => { mb.querySelector(`[data-i="${i}"]`)?.classList.add('hl'); rem.innerHTML = `<i>“${esc(tk[i].text)}”</i> → ${tk[i].known ? `id ${tk[i].id}: the ${tk[i].id - 1}${['st', 'nd', 'rd'][(tk[i].id - 1) % 10 - 1] && Math.floor((tk[i].id - 1) / 10) % 10 !== 1 ? ['st', 'nd', 'rd'][(tk[i].id - 1) % 10 - 1] : 'th'} most frequent training word.` : 'not in the vocabulary, mapped to UNK.'}`; };
+      e.onmouseleave = () => { mb.querySelector(`[data-i="${i}"]`)?.classList.remove('hl'); rem.innerHTML = r0; }; });
+    return { play: () => tns.forEach((e, i) => later(() => e.style.opacity = 1, i * 70)), end: () => tns.forEach(e => e.style.opacity = 1) };
+  }},
+{ id:'embed', title:'Embedding',
+  text:'Each id selects one row of a learned matrix <var>E</var>. The row is a vector of 128 numbers that places the word in a space where words used in similar messages lie close together. The rows start random and are adjusted during training like every other weight.',
+  eq:'<var><b>e</b></var><sub><var>t</var></sub> = <var>E</var><sub><var>x</var><sub><var>t</var></sub></sub>,&nbsp;&nbsp; <var>E</var> ∈ ℝ<sup>5000 × 128</sup>',
+  fig(fb, cap, rem) {
+    const { C, s0, toks } = D(), rows = C.embedding.slice(s0), mx = Math.max(...rows.flat().map(Math.abs));
+    const cw = 30, rh = 26, x0 = 200, n = rows.length; let s = '';
+    rows.forEach((r, i) => { const y = 30 + i * rh;
+      s += `<g class="er" data-i="${i}" style="cursor:pointer">` + T(x0 - 14, y + 19, esc(toks[i].text.length > 13 ? toks[i].text.slice(0, 12) + '…' : toks[i].text), { a: 'end', fs: 18, tt: true });
+      r.forEach((v, k) => { const a = Math.min(1, Math.abs(v) / mx * 1.3); s += `<rect x="${x0 + k * cw}" y="${y}" width="${cw}" height="${rh}" fill="${v >= 0 ? `rgba(31,63,159,${a})` : `rgba(178,34,34,${a})`}" stroke="#fff" stroke-width=".6"/>`; });
+      s += `<text class="cos" x="${x0 + 24 * cw + 16}" y="${y + 19}" font-size="17" fill="#000"></text></g>`; });
+    s += `<rect x="${x0}" y="30" width="${24 * cw}" height="${n * rh}" fill="none" stroke="#000"/>` + T(x0 + 12 * cw, 22, 'first 24 of 128 dimensions', { fs: 16, it: true }) + T(x0 + 24 * cw + 16, 22, 'cos', { fs: 16, it: true, a: 'start' });
+    fb.innerHTML = svg(1100, 40 + n * rh, s);
+    cap.innerHTML = '<b>Figure 4:</b> The embedding row of every token (blue positive, red negative). Hover a word: <i>cos</i> is its similarity to every other row.';
+    const r0 = '<i>Observation.</i> These rows are what the convolution reads next.'; rem.innerHTML = r0;
+    const norm = a => Math.sqrt(a.reduce((s, v) => s + v * v, 0)), cos = (a, b) => a.reduce((s, v, k) => s + v * b[k], 0) / (norm(a) * norm(b) + 1e-9);
+    const gs = [...fb.querySelectorAll('.er')];
+    gs.forEach(g => { const i = +g.dataset.i; g.onmouseenter = () => { let best = [-2, -1];
+      gs.forEach((o, j) => { const c = cos(rows[i], rows[j]); o.querySelector('.cos').textContent = j === i ? '—' : c.toFixed(2); o.style.opacity = j === i ? 1 : .35 + .65 * Math.max(0, c); if (j !== i && c > best[0] && toks[j].text !== toks[i].text) best = [c, j]; });
+      rem.innerHTML = best[1] >= 0 ? `<i>“${esc(toks[i].text)}”</i> is closest to <i>“${esc(toks[best[1]].text)}”</i> (cos ${best[0].toFixed(2)}) in this message.` : ''; };
+      g.onmouseleave = () => { gs.forEach(o => { o.style.opacity = 1; o.querySelector('.cos').textContent = ''; }); rem.innerHTML = r0; }; });
+  }},
+{ id:'conv', title:'Convolution',
+  text:'A one-dimensional convolution slides 64 learned filters along the sequence. Each filter looks at five neighbouring tokens at once and returns one score per position; a high score means the window matches the pattern the filter has learned. Negative scores are cut to zero.',
+  eq:'<var>c</var><sub><var>t</var></sub><sup>(<var>k</var>)</sup> = max(0, <var><b>w</b></var><sup>(<var>k</var>)</sup> · [<var><b>e</b></var><sub><var>t</var>−2</sub>; …; <var><b>e</b></var><sub><var>t</var>+2</sub>] + <var>b</var><sup>(<var>k</var>)</sup>)',
+  fig(fb, cap, rem, ctl) {
+    const { C, s0, toks } = D(), tops = topFilters(C, s0); if (filt === null || !tops.some(t => t[0] === filt)) filt = tops[0][0];
+    const n = toks.length, W = 1360, cw = W / n;
+    let t = 0; const best = () => { const r = C.conv[filt].slice(s0); return r.indexOf(Math.max(...r)); };
+    const draw = () => {
+      const r = C.conv[filt].slice(s0), mx = Math.max(...r, 1e-6);
+      let s = ''; toks.forEach((tk, i) => s += N(i * cw + cw / 2, 40, cw - 8, 44, esc(tk.text.length > 8 ? tk.text.slice(0, 7) + '…' : tk.text), { tt: true, fs: 17, fill: Math.abs(i - t) <= 2 ? '#ececec' : '#fff', dash: !tk.known }));
+      const a = Math.max(0, t - 2), b = Math.min(n - 1, t + 2); s += `<rect x="${a * cw + 1}" y="10" width="${(b - a + 1) * cw - 2}" height="60" fill="none" stroke="#000" stroke-width="2.4" rx="6"/>`;
+      s += A(t * cw + cw / 2, 74, t * cw + cw / 2, 100);
+      const ax = axis({ x: 0, y: 124, w: W, h: 200, xmin: 0, xmax: n, ymin: 0, ymax: mx * 1.1, yt: [[0, '0'], [Math.round(mx * 10) / 10, (Math.round(mx * 10) / 10).toFixed(1)]] }); s += ax.s;
+      r.forEach((v, i) => { if (i > t && seenRun) return; s += `<rect x="${ax.X(i) + cw * .22}" y="${ax.Y(v)}" width="${cw * .56}" height="${ax.Y(0) - ax.Y(v)}" fill="${i === t ? '#000' : '#fff'}" stroke="#000"/>`; if (i === t) s += T(ax.X(i) + cw / 2, ax.Y(v) - 8, v.toFixed(2), { fs: 17 }); });
+      s += `<text x="-14" y="${124 + 100}" font-size="19" text-anchor="middle" transform="rotate(-90 -14 224)"><tspan font-style="italic">c</tspan><tspan dy="6" font-size="14" font-style="italic">t</tspan></text>`;
+      fb.innerHTML = svg(W, 340, s);
+      const win = toks.slice(a, b + 1).map(x => x.text).join(' ');
+      rem.innerHTML = `<i>Window at “${esc(toks[t].text)}”.</i> Filter ${filt} scores “${esc(win)}” at ${r[t].toFixed(2)}` + (t === best() ? ' — its strongest match in this message.' : '.');
+    };
+    let seenRun = false;
+    const sl = h('input'); sl.type = 'range'; sl.min = 0; sl.max = n - 1; sl.value = 0; sl.oninput = () => { t = +sl.value; seenRun = false; draw(); };
+    const fs = h('select'); tops.forEach(([f, m]) => fs.append(new Option(`filter ${f} (max ${m.toFixed(2)})`, f, false, f === filt))); fs.onchange = () => { filt = +fs.value; t = best(); sl.value = t; draw(); };
+    const pb = h('button', null, 'slide once');
+    const play = () => { pb.disabled = true; seenRun = true; for (let i = 0; i < n; i++) later(() => { t = i; sl.value = i; draw(); if (i === n - 1) { later(() => { seenRun = false; t = best(); sl.value = t; draw(); pb.disabled = false; }, 400); } }, i * 220); };
+    pb.onclick = play;
+    ctl.append(h('span', null, 'position'), sl, fs, pb);
+    cap.innerHTML = '<b>Figure 5:</b> One filter sliding over the message (top) and its score at each position (bottom). Drag the position or pick another filter.';
+    return { play, end: () => { t = best(); sl.value = t; draw(); } };
+  }},
+{ id:'pool', title:'Max-pooling',
+  text:'Max-pooling halves the sequence: neighbouring positions are taken in pairs and only the larger score survives. The signal that a pattern occurred is kept while its exact position is blurred, and the recurrent layer has half as many steps to read.',
+  eq:'<var>m</var><sub><var>j</var></sub><sup>(<var>k</var>)</sup> = max(<var>c</var><sub>2<var>j</var></sub><sup>(<var>k</var>)</sup>, <var>c</var><sub>2<var>j</var>+1</sub><sup>(<var>k</var>)</sup>)',
+  fig(fb, cap, rem) {
+    const { C, s0, j0 } = D(), tops = topFilters(C, s0); if (filt === null) filt = tops[0][0];
+    const J = C.pooled[filt].length - j0, cw = 1360 / (2 * J); let s = '';
+    for (let jj = 0; jj < J; jj++) { const j = j0 + jj;
+      [2 * j, 2 * j + 1].forEach((sl, u) => { if (sl >= C.slots.length) return; const x = (2 * jj + u) * cw + cw / 2, tk = C.slots[sl], win = sl === C.pool_from[filt][j];
+        s += N(x, 40, cw - 10, 40, tk ? C.conv[filt][sl].toFixed(2) : 'pad', { fs: 17, thick: win, dash: !tk, c: tk ? '#000' : '#888' }) + T(x, 84, tk ? esc(tk.text.length > 8 ? tk.text.slice(0, 7) + '…' : tk.text) : '', { fs: 15, tt: true, c: '#555' });
+        s += A(x, 98, (2 * jj + 1) * cw, 170, { dash: !win, w: win ? 1.6 : .8 }); });
+      s += `<g class="hov pj" data-j="${jj}">` + N((2 * jj + 1) * cw, 200, cw * 1.4, 46, C.pooled[filt][j].toFixed(2), { fs: 19 }) + '</g>';
+      s += `<path d="M${2 * jj * cw + 6},112 q0,8 8,8 L${(2 * jj + 2) * cw - 14},120 q8,0 8,-8" fill="none" stroke="#bbb"/>`; }
+    fb.innerHTML = svg(1360, 240, s);
+    cap.innerHTML = `<b>Figure 6:</b> Filter ${filt}: pairs of scores (top, the larger one framed bold) and the value kept (bottom). Hover a kept value.`;
+    const r0 = `<i>Observation.</i> ${2 * J - (C.slots[2 * j0] ? 0 : 1)} positions become ${J}; the strongest score, ${Math.max(...C.pooled[filt]).toFixed(2)}, survives.`; rem.innerHTML = r0;
+    fb.querySelectorAll('.pj').forEach(g => { const j = j0 + +g.dataset.j; g.onmouseenter = () => { const w = C.slots[C.pool_from[filt][j]]; rem.innerHTML = `<i>Kept ${C.pooled[filt][j].toFixed(2)}</i> from “${esc(w ? w.text : 'pad')}”.`; }; g.onmouseleave = () => rem.innerHTML = r0; });
+  }},
+{ id:'lstm', title:'LSTM',
+  text:'A long short-term memory layer reads the pooled sequence from left to right and carries a memory vector <var><b>c</b></var><sub><var>t</var></sub>. At every step three gates, each a number between 0 and 1 per memory cell, decide what to forget, what to write and what to expose. The final state <var><b>h</b></var><sub><var>T</var></sub> summarises the whole message.',
+  eq:'<var><b>c</b></var><sub><var>t</var></sub> = <var><b>f</b></var><sub><var>t</var></sub> ⊙ <var><b>c</b></var><sub><var>t</var>−1</sub> + <var><b>i</b></var><sub><var>t</var></sub> ⊙ <var><b>c̃</b></var><sub><var>t</var></sub>,&nbsp;&nbsp; <var><b>h</b></var><sub><var>t</var></sub> = <var><b>o</b></var><sub><var>t</var></sub> ⊙ tanh(<var><b>c</b></var><sub><var>t</var></sub>)',
+  fig(fb, cap, rem, ctl) {
+    const { C, j0 } = D(), ys = C.readout.slice(j0), J = ys.length, G = C.lstm;
+    const labs = ys.map((_, k) => [2 * (j0 + k), 2 * (j0 + k) + 1].map(s => C.slots[s]).filter(Boolean).map(t => t.text).join(' '));
+    const W = 1360, cw = W / J, mean = a => a.reduce((s, v) => s + v, 0) / a.length;
+    let t = J - 1, upto = J - 1;
+    const draw = () => {
+      let s = L(0, 26, W, 26, { w: 2.2 }) + T(W + 8, 32, '<tspan font-weight="700">c</tspan>', { a: 'start', it: true });
+      for (let k = 0; k < J; k++) { const x = k * cw + cw / 2, on = k === t, vis = k <= upto;
+        s += `<g class="hov lc" data-k="${k}" opacity="${vis ? 1 : .25}">` + N(x, 70, Math.min(110, cw - 26), 54, 'LSTM', { thick: on, fs: 17, fill: on ? '#ececec' : '#fff' }) + L(x, 26, x, 43) + A(x, 150, x, 98) + T(x, 172, esc(labs[k].length > 12 ? labs[k].slice(0, 11) + '…' : labs[k]), { fs: 15, tt: true }) + '</g>';
+        if (k < J - 1) s += A(x + Math.min(55, cw / 2 - 13), 80, x + cw - Math.min(55, cw / 2 - 13), 80, { w: .9 }); }
+      const ax = axis({ x: 0, y: 210, w: W, h: 150, xmin: 0, xmax: J, ymin: 0, ymax: 1, yt: [[0, '0'], [.5, '0.5'], [1, '1']] });
+      s += ax.s + L(0, ax.Y(.5), W, ax.Y(.5), { dash: '5 4', c: '#888' });
+      const pts = ys.slice(0, upto + 1).map((v, k) => `${ax.X(k + .5)},${ax.Y(v)}`).join(' ');
+      s += `<polyline points="${pts}" fill="none" stroke="#000" stroke-width="1.6"/>`; ys.slice(0, upto + 1).forEach((v, k) => s += MARK.circle(ax.X(k + .5), ax.Y(v), k === t ? '#000' : '#fff', k === t ? 6 : 4.5).replace('/>', ' stroke="#000"/>'));
+      s += L(ax.X(t + .5), ax.Y(ys[t]), ax.X(t + .5), ax.Y(0), { dash: '3 3' }) + T(ax.X(t + .5) + 12, ax.Y(ys[t]) - 10, pct(ys[t]), { a: 'start', fs: 18 });
+      s += `<text x="-30" y="285" font-size="19" text-anchor="middle" transform="rotate(-90 -30 285)"><tspan font-style="italic">ŷ</tspan> so far</text>`;
+      fb.innerHTML = svg(W, 370, s);
+      fb.querySelectorAll('.lc').forEach(g => g.onclick = () => { t = +g.dataset.k; upto = Math.max(upto, t); sl.value = t; draw(); });
+      const j = j0 + t, dp = t ? ys[t] - ys[t - 1] : 0;
+      rem.innerHTML = `<i>After “${esc(labs[t])}”.</i> Forget gate ${mean(G.forget[j]).toFixed(2)}, input gate ${mean(G.input[j]).toFixed(2)} (means over 64 cells); spam estimate ${pct(ys[t])}` + (t ? ` (${dp >= 0 ? '+' : '−'}${Math.abs(dp * 100).toFixed(1)} points).` : '.');
+    };
+    const sl = h('input'); sl.type = 'range'; sl.min = 0; sl.max = J - 1; sl.value = t; sl.oninput = () => { t = +sl.value; upto = Math.max(upto, t); draw(); };
+    const pb = h('button', null, 'read once');
+    const play = () => { pb.disabled = true; for (let k = 0; k < J; k++) later(() => { t = upto = k; sl.value = k; draw(); if (k === J - 1) pb.disabled = false; }, k * 380); };
+    pb.onclick = play; ctl.append(h('span', null, 'step'), sl, pb);
+    let big = 1; ys.forEach((v, k) => { if (k && v - ys[k - 1] > ys[big] - ys[big - 1]) big = k; });
+    cap.innerHTML = `<b>Figure 7:</b> The LSTM unrolled over the pooled steps (top) and the spam probability it would output if the message stopped there (bottom). Largest rise at “${esc(labs[big])}”.`;
+    return { play, end: draw };
+  }},
+{ id:'decision', title:'Decision',
+  text:'The final hidden state is reduced to one score <var>z</var> by a weighted sum, and the logistic function maps the score to a probability. A message is labelled spam when the probability exceeds one half. Naive Bayes ends the same way, from its own score.',
+  eq:'<var>ŷ</var> = σ(<var>z</var>) = 1 / (1 + e<sup>−<var>z</var></sup>),&nbsp;&nbsp; <var>z</var> = <var><b>w</b></var><sup>⊤</sup><var><b>h</b></var><sub><var>T</var></sub> + <var>b</var>',
+  fig(fb, cap, rem) {
+    const { P, C } = D(), ax = axis({ x: 90, y: 20, w: 900, h: 300, xmin: -12, xmax: 12, ymin: 0, ymax: 1, xt: [-12, -8, -4, 0, 4, 8, 12].map(v => [v, v]), yt: [[0, '0'], [.5, '0.5'], [1, '1']], xl: 'score <tspan font-style="italic">z</tspan>', yl: '<tspan font-style="italic">ŷ</tspan>' });
+    const sg = z => 1 / (1 + Math.exp(-z)); let pts = ''; for (let z = -12; z <= 12.001; z += .25) pts += `${ax.X(z)},${ax.Y(sg(z))} `;
+    let s = ax.s + `<rect x="${ax.X(0)}" y="${ax.Y(1)}" width="${ax.X(12) - ax.X(0)}" height="${ax.Y(.5) - ax.Y(1)}" fill="#f6eaea"/>` + L(ax.X(-12), ax.Y(.5), ax.X(12), ax.Y(.5), { dash: '5 4', c: '#888' }) + `<polyline points="${pts}" fill="none" stroke="#000" stroke-width="1.6"/>` + T(ax.X(11.5), ax.Y(.5) - 14, 'spam', { a: 'end', fs: 17, it: true });
+    const ptsM = [['CNN-LSTM', C.logit, C.prob, 'circle', '#1f3f9f'], ['Naive Bayes', P.nb.logit, P.nb.prob, 'square', '#b22222']];
+    ptsM.forEach(([nm, z, p, mk, c]) => { const zc = Math.max(-11.8, Math.min(11.8, z)); s += L(ax.X(zc), ax.Y(p), ax.X(zc), ax.Y(0), { dash: '3 3', c }) + `<g class="hov pt" data-n="${nm}">` + MARK[mk](ax.X(zc), ax.Y(p), c, 8) + '</g>'; });
+    s += MARK.circle(1050, 120, '#1f3f9f', 7) + T(1066, 126, 'CNN-LSTM', { a: 'start', fs: 18 }) + MARK.square(1050, 155, '#b22222', 7) + T(1066, 161, 'Naive Bayes', { a: 'start', fs: 18 });
+    fb.innerHTML = svg(1260, 390, s);
+    cap.innerHTML = '<b>Figure 8:</b> The logistic function with both models’ scores for this message. Hover a point.';
+    const r0 = `<i>Result.</i> CNN-LSTM: <var>z</var> = ${C.logit.toFixed(2)}, <var>ŷ</var> = ${pct(C.prob)}; Naive Bayes: <var>z</var> = ${P.nb.logit.toFixed(2)}, <var>ŷ</var> = ${pct(P.nb.prob)}. Both say <b>${C.prob >= .5 ? 'spam' : 'ham'}</b>` + ((C.prob >= .5) !== (P.nb.prob >= .5) ? ' — no: they disagree.' : '.');
+    rem.innerHTML = r0.replace(' Both say <b>spam</b> — no: they disagree.', ' The two models <b>disagree</b>.').replace(' Both say <b>ham</b> — no: they disagree.', ' The two models <b>disagree</b>.');
+    fb.querySelectorAll('.pt').forEach(g => { const m = ptsM.find(x => x[0] === g.dataset.n); const r = rem.innerHTML; g.onmouseenter = () => rem.innerHTML = `<i>${m[0]}.</i> <var>z</var> = ${m[1].toFixed(2)} → <var>ŷ</var> = ${pct(m[2])}${Math.abs(m[1]) > 12 ? ' (beyond the plotted range)' : ''}.`; g.onmouseleave = () => rem.innerHTML = r; });
+  }},
+{ id:'nb', title:'Naive Bayes',
+  text:'The baseline ignores word order. It weighs each word and word pair (TF-IDF) by how much more often it occurs in spam than in ham during training, and adds the evidence to a prior that reflects how rare spam is. It trains in a fraction of a second.',
+  eq:'log <span style="font-size:.9em">P(spam | <var>x</var>) / P(ham | <var>x</var>)</span> = <var>β</var><sub>0</sub> + Σ<sub><var>i</var></sub> <var>tfidf</var><sub><var>i</var></sub>(<var>x</var>) · <var>w</var><sub><var>i</var></sub>',
+  fig(fb, cap, rem) {
+    const { P } = D(), Nb = P.nb, fs = [...Nb.features].sort((a, b) => Math.abs(b.contribution) - Math.abs(a.contribution)).slice(0, 9);
+    const rows = [{ feature: 'prior β₀', contribution: Nb.prior_logit, prior: 1 }, ...fs], mx = Math.max(...rows.map(r => Math.abs(r.contribution))) * 1.1;
+    const ax = axis({ x: 260, y: 10, w: 860, h: rows.length * 34 + 10, xmin: -mx, xmax: mx, ymin: 0, ymax: 1, xt: [-2, -1, 0, 1, 2].filter(v => Math.abs(v) < mx).map(v => [v, v]), xl: 'contribution to the log-odds' });
+    let s = ax.s + L(ax.X(0), 10, ax.X(0), 10 + rows.length * 34 + 10, { c: '#888' });
+    rows.forEach((r, i) => { const y = 20 + i * 34, c = r.contribution, x1 = ax.X(Math.min(0, c)), x2 = ax.X(Math.max(0, c));
+      s += `<g class="hov nr" data-i="${i}">` + T(250, y + 19, esc(r.feature), { a: 'end', fs: 18, tt: !r.prior, it: !!r.prior }) + `<rect x="${x1}" y="${y + 4}" width="${x2 - x1}" height="22" fill="${c >= 0 ? 'url(#hatch)' : '#fff'}" stroke="#000"/>` + T(c >= 0 ? x2 + 8 : x1 + 8, y + 21, (c >= 0 ? '+' : '−') + Math.abs(c).toFixed(2), { a: 'start', fs: 17 }) + '</g>'; });
+    fb.innerHTML = svg(1240, rows.length * 34 + 90, s);
+    cap.innerHTML = `<b>Figure 9:</b> The largest contributions (${fs.length} of ${Nb.features.length} features); hatched = towards spam. Hover a row.`;
+    const r0 = `<i>Total.</i> ${Nb.logit.toFixed(2)} → <var>ŷ</var> = ${pct(Nb.prob)}` + (Nb.unknown.length ? `; unknown to the model, contributing nothing: <span class="tt">${esc(Nb.unknown.join(', '))}</span>.` : '.');
+    rem.innerHTML = r0;
+    fb.querySelectorAll('.nr').forEach(g => { const r = rows[+g.dataset.i]; g.onmouseenter = () => rem.innerHTML = r.prior ? '<i>Prior.</i> Before reading any word: about 1 message in 8 is spam, so the score starts negative.' : `<i>“${esc(r.feature)}”.</i> tf-idf ${r.tfidf.toFixed(2)} × weight ${r.weight.toFixed(2)} = ${r.contribution.toFixed(2)}; ${r.p_spam > r.p_ham ? `${(r.p_spam / r.p_ham).toFixed(0)}× more frequent in spam` : `${(r.p_ham / r.p_spam).toFixed(0)}× more frequent in ham`}.`; g.onmouseleave = () => rem.innerHTML = r0; });
+  }},
+{ id:'robust', title:'Robustness to disguised spam',
+  text:'Spammers alter words to slip past filters: <span class="tt">pr1ze</span>, <span class="tt">c.l.a.i.m</span>, <span class="tt">FR33</span>. We apply five kinds of disguise to a growing share of the words in the test set. A word tokenizer turns altered words into UNK; a sub-word tokenizer (BPE) still recovers pieces such as <span class="tt">pr</span> · <span class="tt">##ze</span>.',
+  eq:null,
+  fig(fb, cap, rem) {
+    const O = F.presets['Obfuscated spam'], tk = O.tokens.cnn_lstm_word.tokens;
+    const left = h('div'); left.style.width = '560px';
+    const nd = h('div', 'nodes'); nd.style.gap = '10px 8px'; tk.forEach(t => nd.append(h('div', 'tn' + (t.known ? '' : ' unk'), `<b style="font-size:18px">${esc(t.text)}</b><i style="font-size:15px">${t.known ? t.id : 'UNK'}</i>`)));
+    const tb = h('table', 'bt'); tb.style.fontSize = '20px'; tb.style.marginTop = '22px';
+    const pr = O.predict;
+    tb.innerHTML = '<thead><tr><th>Model</th><th><var>ŷ</var>(spam)</th></tr><tr><th></th><th></th></tr></thead><tbody>' + [['Naive Bayes', pr.naive_bayes[0]], ['CNN-LSTM, words', pr.cnn_lstm_word[0]], ['CNN-LSTM, sub-words', pr.cnn_lstm_bpe[0]]].map(([n, p]) => `<tr><td>${n}</td><td>${pct(p)}${p < .5 ? ' (missed)' : ''}</td></tr>`).join('') + '</tbody>';
+    left.append(h('div', null, `<div class="msgbox" style="font-size:18px">${esc(fix(O.text))}</div>`), h('div', null, '<div style="height:14px"></div>'), nd, tb);
+    const ks = [['naive_bayes', 'Naive Bayes', 'square', '#b22222'], ['cnn_lstm_word', 'CNN-LSTM, words', 'circle', '#1f3f9f'], ['cnn_lstm_bpe', 'CNN-LSTM, sub-words', 'tri', '#8b5a2b'], ['cnn_lstm_bpe_aug', 'sub-words + disguised training', 'diamond', '#000']];
+    const ax = axis({ x: 80, y: 20, w: 520, h: 330, xmin: 0, xmax: .75, ymin: .3, ymax: 1, xt: F.results.strengths.map(v => [v, (v * 100) + '%']), yt: [.4, .6, .8, 1].map(v => [v, v.toFixed(1)]), xl: 'share of words disguised', yl: 'F<tspan dy="5" font-size="13">1</tspan>' });
+    let s = ax.s;
+    ks.forEach(([k, nm, mk, c], i) => { const pts = V[k].robustness.map(r => [ax.X(r.strength), ax.Y(r.metrics.f1.mean)]);
+      s += `<g class="ln" data-k="${k}"><polyline points="${pts.map(p => p.join(',')).join(' ')}" fill="none" stroke="${c}" stroke-width="1.6"/>${pts.map(([x, y]) => MARK[mk](x, y, c)).join('')}</g>`;
+      s += `<g class="hov lg" data-k="${k}" style="cursor:pointer">${MARK[mk](110, 400 + i * 26, c)}${T(124, 406 + i * 26, nm, { a: 'start', fs: 17 })}</g>`; });
+    const right = h('div', null, svg(640, 500, s));
+    fb.append(left, right);
+    cap.innerHTML = '<b>Figure 10:</b> Left: a disguised message as the word model sees it. Right: F<sub>1</sub> on the test set as the disguise grows (mean of 3 seeds). Hover a legend entry.';
+    const f = (k, st) => V[k].robustness.find(r => r.strength === st).metrics;
+    const r0 = `<i>Observation.</i> At 50 %, the word model falls to F<sub>1</sub> = ${f('cnn_lstm_word', .5).f1.mean.toFixed(2)}; training the sub-word model on disguised copies keeps it at ${f('cnn_lstm_bpe_aug', .5).f1.mean.toFixed(2)}.`;
+    rem.innerHTML = r0;
+    right.querySelectorAll('.lg').forEach(g => { g.onmouseenter = () => { right.querySelectorAll('.ln').forEach(l => l.style.opacity = l.dataset.k === g.dataset.k ? 1 : .15); const m = f(g.dataset.k, .5); rem.innerHTML = `<i>${ks.find(x => x[0] === g.dataset.k)[1]}, at 50 %.</i> F<sub>1</sub> ${m.f1.mean.toFixed(3)}: precision ${m.precision.mean.toFixed(2)}, recall ${m.recall.mean.toFixed(2)}.`; };
+      g.onmouseleave = () => { right.querySelectorAll('.ln').forEach(l => l.style.opacity = 1); rem.innerHTML = r0; }; });
+  }},
+{ id:'results', title:'Results',
+  text:'All models were trained with three seeds and scored once on the 1,032 test messages. On clean text the simple baseline is the most accurate and by far the cheapest. Under disguise, the sub-word network keeps finding spam but raises false alarms on disguised ham, unless it is trained on disguised copies.',
+  eq:null,
+  fig(fb, cap, rem) {
+    const f = (k, st) => V[k].robustness.find(r => r.strength === st).metrics;
+    const rows = [['Naive Bayes', 'naive_bayes', 0.17], ['CNN-LSTM, words', 'cnn_lstm_word', 4.53], ['CNN-LSTM, sub-words', 'cnn_lstm_bpe', 6.14], ['CNN-LSTM, sub-words + disguised training', 'cnn_lstm_bpe_aug', null]];
+    const cols = [['F<sub>1</sub> clean', k => V[k].metrics.f1.mean, 1], ['F<sub>1</sub> at 50 %', k => f(k, .5).f1.mean, 1], ['Precision at 50 %', k => f(k, .5).precision.mean, 1], ['Recall at 50 %', k => f(k, .5).recall.mean, 1]];
+    const best = cols.map(([, g]) => Math.max(...rows.map(r => g(r[1]))));
+    const tb = h('table', 'bt'); tb.style.fontSize = '24px';
+    tb.innerHTML = `<thead><tr><th>Model</th>${cols.map((c, i) => `<th class="click" data-c="${i}">${c[0]}</th>`).join('')}<th>Training time</th></tr><tr><th></th>${cols.map(() => '<th></th>').join('')}<th></th></tr></thead><tbody>` +
+      rows.map(([nm, k, tt]) => `<tr><td>${nm}</td>${cols.map(([, g], i) => `<td class="${Math.abs(g(k) - best[i]) < 1e-9 ? 'b' : ''}" data-c="${i}">${g(k).toFixed(3)}</td>`).join('')}<td>${tt ? tt.toFixed(2) + ' s' : '—'}</td></tr>`).join('') + '</tbody>';
+    fb.append(tb);
+    cap.innerHTML = '<b>Table 1:</b> Test-set results, mean of three seeds; best value per column in bold. Click a column header.';
+    const notes = ['F<sub>1</sub> balances missed spam against false alarms; on clean text Naive Bayes and the disguise-trained sub-word model tie.', 'Disguising half of the words costs Naive Bayes little, the word CNN-LSTM much, the plain sub-word model most.', 'Precision collapses for plain sub-words (0.38): it flags disguised <em>ham</em> as spam.', 'Recall stays high for sub-words: they still find disguised spam.'];
+    const r0 = '<i>Conclusion.</i> For clean SMS, Naive Bayes suffices; robustness to disguise needs sub-words <em>and</em> disguised training data.';
+    rem.innerHTML = r0;
+    tb.querySelectorAll('th.click').forEach(th => th.onclick = () => { const c = th.dataset.c; const on = th.classList.contains('sel'); tb.querySelectorAll('.sel').forEach(e => e.classList.remove('sel')); if (!on) { tb.querySelectorAll(`[data-c="${c}"]`).forEach(e => e.classList.add('sel')); rem.innerHTML = `<i>${cols[c][0]}.</i> ${notes[c]}`; } else rem.innerHTML = r0; });
+  }},
+];
+
+// ---------- rendering ----------
+let cur = Math.max(0, PAGES.findIndex(p => p.id === q.get('stage')));
+const goId = id => { cur = PAGES.findIndex(p => p.id === id); render(); };
+function fit() { const pg = document.querySelector('.page'); if (pg) pg.style.transform = `scale(${Math.min(innerWidth / 1600, innerHeight / 900)})`; }
+function render() {
+  document.body.classList.toggle('B', variant === 'B');
+  const st = document.getElementById('stage'), P = PAGES[cur], pg = h('div', 'page' + (P.full ? ' full' : ''));
+  const sel = h('select'); Object.keys(F.presets).forEach(k => sel.append(new Option(k.toLowerCase(), k, false, k === msg))); sel.onchange = () => { msg = sel.value; filt = null; render(); };
+  const rh = h('div', 'rh', `<span class="sc">SMS Spam Detection</span>`); const rr = h('span'); rr.append(sel); rh.append(rr);
+  pg.append(rh);
+  if (P.full) { P.build(pg); }
+  else {
+    const left = h('div', 'left'), fg = h('figure'), fb = h('div', 'figbody'), ctl = h('div', 'ctrl'), cap = h('figcaption'), rem = h('div', 'remark');
+    left.append(h('h2', null, P.title), h('p', null, P.text));
+    if (P.eq) left.append(h('div', 'eq', `<span class="body">${P.eq}</span><span class="no">(${PAGES.filter(p => p.eq).indexOf(P) + 1})</span>`));
+    fg.append(fb, ctl, cap);
+    if (variant === 'B') { left.append(rem); pg.append(left, fg); } else { fg.append(rem); pg.append(left, fg); left.style.display = 'contents'; }
+    const r = P.fig(fb, cap, rem, ctl) || {};
+    if (!ctl.children.length) ctl.remove();
+    const key = P.id + '|' + msg;
+    if (r.play && !seen.has(key)) { seen.add(key); later(r.play, 350); } else if (r.end) r.end();
+  }
+  st.innerHTML = ''; st.append(pg); fit();
+  const pb = document.getElementById('pbar'); pb.innerHTML = '<span>PROTOTYPE</span>';
+  [['A', 'Article'], ['B', 'Spread']].forEach(([k, nm]) => { const b = h('button', k === variant ? 'on' : '', `${k} · ${nm}`); b.onclick = () => { variant = k; render(); }; pb.append(b); });
+}
+addEventListener('resize', fit);
+addEventListener('keydown', e => {
+  if (e.target.tagName === 'SELECT' || e.target.tagName === 'INPUT') { if (!['ArrowRight', 'ArrowLeft', 'PageDown', 'PageUp'].includes(e.key) || e.target.tagName === 'INPUT') return; }
+  if (['ArrowRight', 'PageDown', ' '].includes(e.key)) { e.preventDefault(); if (cur < PAGES.length - 1) { cur++; render(); } }
+  else if (['ArrowLeft', 'PageUp'].includes(e.key)) { e.preventDefault(); if (cur > 0) { cur--; render(); } }
+  else if (e.key === 'Home') { cur = 0; render(); }
+  else if (e.key === 'f' || e.key === 'F') { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen(); }
+  else if (e.key === 'h' || e.key === 'H') document.body.classList.toggle('nobar');
+  else if (e.key === 'v' || e.key === 'V') { variant = variant === 'A' ? 'B' : 'A'; render(); }
+});
+render();
+</script>
+</body>
+</html>
