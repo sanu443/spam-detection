@@ -1,3 +1,24 @@
+# Round 13 (2026-12-17): a presentation in round 7's Stage look, with formal LaTeX-like content
+
+The user's direction after round 11: a presentation, not a document; formal like a LaTeX presentation; keep the theme
+switch. Round 12 (`round12/`, kept for the record, not released) tried a full beamer look (CM Sans, headline, footline,
+blocks, flat TikZ-like figures); the user's verdict: too serious, "not what it needs to be". Keep round 7's themes
+(D · Stage was the favourite), keep the hand-drawn figure font in dark, content formal, layout like the round-7 files.
+
+- `round13/index.html` + `r13.js` + `r13.css` (on top of `../round7/r7.css`). `r13.js` is round 12's engine and
+  19 frames with the beamer chrome replaced by the Stage look: CMU Serif text, centred frame title, the workflow strip
+  under it, three points, one large hand-drawn figure, then the formula with its "where …" line and the observation on
+  the running example, separated by a hairline. Corners: section in small caps (top left, opens the outline), frame
+  number and the theme switch (top right).
+- Frames: title, outline (sections with one-line descriptions), overview, task and data, tokens, embedding,
+  convolution, max-pooling, LSTM, output, objective and setup, training curves, baseline, disguised words, robustness,
+  results, conclusions, implementation, references.
+- Themes: round 7's dark board and light paper; the light palette has darker ink and colours for contrast on a
+  projector. Figures stay hand-drawn (Excalifont) in both themes.
+- Keys: → / Space next step, ← back, Home / End, A whole frame, R replay, M next message, T theme, [ ] slider,
+  F fullscreen, H hide the bar. URL: `?slide=<id>&theme=light&msg=<preset>`.
+- Release `explorer-round13`: `spam-explorer-round13.html` (single file, offline) + `explorer-prototypes-round13.zip`.
+
 # Round 11 (2026-12-17): the explorer as an interactive LaTeX-style article
 
 The user's direction after round 10: an article rather than a stage, opening with the architecture overview; at every
