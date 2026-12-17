@@ -1,3 +1,18 @@
+# Round 10 (2026-12-17): round 9 with slide-like context
+
+The user's feedback on round 9: the stack diagram and the extensions on the opening slides go; full words instead of
+cryptic layer names; more context (terms explained, how training was done), closer to formal slides, not bloated.
+
+- `round10/index.html` + `r10.js` + `r10.css`, copied from round 9 (same look, assets from `../round7/`).
+- Key points replace the one-at-a-time subtitles: each page's `lead` items are bullets (bold term + explanation) that
+  build up with → and stay, with the observation last (`.pts`).
+- Title slide: title only. New "Project" slide (task, starting point, and a table: course, dataset, model, framework,
+  evaluation); no extensions there. The technology stack is a table (`stackTable`). New "Training setup" slide
+  (`setupTable`: hardware, data, optimiser, batches, epochs and early stopping, loss weighting, dropout, disguised
+  training, seeds, times) before "Training curves".
+- Layer names in full: Convolution, Max-pooling, Output layer (strip, titles and architecture figure).
+- 17 pages. Build: `make_standalone.py round10`. Release: `explorer-round10`. Still open: the user's verdict.
+
 # Round 9 (2026-12-17): the round-7 D · Stage look with content for a deep-learning professor
 
 The user's verdict on round 8: keep round 7's D look, show no code, drop the message line, and use real terminology
