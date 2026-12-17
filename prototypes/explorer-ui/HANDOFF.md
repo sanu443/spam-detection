@@ -17,6 +17,12 @@ blocks, flat TikZ-like figures); the user's verdict: too serious, "not what it n
   projector. Figures stay hand-drawn (Excalifont) in both themes.
 - Keys: → / Space next step, ← back, Home / End, A whole frame, R replay, M next message, T theme, [ ] slider,
   F fullscreen, H hide the bar. URL: `?slide=<id>&theme=light&msg=<preset>`.
+- Revision 13b (same day), after the user's feedback ("content too succinct and not good", "the workflow strip at the
+  top shouldn't be there", "understand the principles from a theoretical perspective without too much detail"): the
+  strip is gone; every frame's points now give the principle (the problem the layer solves, how it works in theory,
+  what it is in our model: one-hot vs embedding, local patterns and weight sharing, vanishing gradients and gates,
+  maximum likelihood and backpropagation, generative model and Bayes' rule, distribution shift and sub-words,
+  augmentation); the formula and the example sit in two labelled cards ("Formally", "Example: …").
 - Release `explorer-round13`: `spam-explorer-round13.html` (single file, offline) + `explorer-prototypes-round13.zip`.
 
 # Round 11 (2026-12-17): the explorer as an interactive LaTeX-style article

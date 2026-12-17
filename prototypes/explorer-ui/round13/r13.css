@@ -77,3 +77,13 @@ ol.refs li { margin-bottom:16px; }
 .strip .lane.after { margin:0 0 0 14px; font-variant:normal; font-style:italic; letter-spacing:0; color:var(--note); }
 
 /* prototype bar: bottom right as in round 7 (H hides it) */
+
+/* round 13b: the formula and the example as two labelled cards (round 12's blocks, in round 7's hand) */
+.bottom { border-top:none; gap:22px; align-items:stretch; padding-top:4px; }
+.eqcol, .bottom .obs { border:1.5px solid var(--faint); border-radius:10px; padding:6px 18px 8px; }
+.bottom .eqcol + .obs { border-left:1.5px solid var(--faint); padding-left:18px; }
+.eqcol .lab { font-family:var(--hand); color:var(--note); font-size:19px; }
+.bottom .obs .k { display:block; font-family:var(--hand); font-style:normal; font-weight:400; font-size:19px; margin-bottom:2px; }
+.bottom .obs:only-child { text-align:left; }
+ul.pts { font-size:21px; line-height:1.3; }
+ul.pts li { margin-bottom:5px; }
