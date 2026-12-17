@@ -1,4 +1,28 @@
-# Handoff: polish the LaTeX-paper explorer (SMS spam detection, project 4.6)
+# Round 7 (2026-12-17): four looks, chosen by the user from a GitHub release
+
+The user asked for a mix of Matt Pocock's videos (dark #111113 board, Excalidraw-style hatched shapes), 3Blue1Brown
+(Manim colours, progressive disclosure) and a LaTeX article (Computer Modern prose, KaTeX equations), with
+handwritten text only in the figures. Round 7 lives in `round7/` and implements much of the polish backlog below.
+
+- `round7/r7.js` is the shared engine; `r7.css` holds the styles. Each variant file sets `window.R7 = {variant, theme, layout}`:
+  `A-blackboard.html` (dark, handwritten margin notes with arrows), `B-dark-article.html` (round-6 article, dark),
+  `C-paper-ink.html` (round-6 article on cream paper), `D-stage.html` (3b1b stage: centred title and equation, one
+  explanatory sentence at a time at the bottom). `index.html` lists them.
+- 14 pages: title, data, tokens, embed, conv, pool, lstm, decision, **training** (new: loss/F1 curves, early
+  stopping), nb, **disguise** (new: BPE merge steps), robust (with per-attack F1), **evaluation** (new: confusion
+  matrix, precision and recall, clean or 50 % disguise), results (real training times and parameter counts).
+- Each page reveals step by step on →: text, equation, figure (drawn on once, then its animation), observation.
+  `A` shows all; `?full=1` loads fully revealed (used for screenshots). Arrow keys always navigate, even with a slider focused.
+- Offline: `round7/vendor/` holds CMU Serif/Typewriter (woff2 subset), Excalifont, Virgil, KaTeX 0.16.22 and
+  rough.js 4.6.6, with licences in `vendor/licenses/`. `make_extra.py` writes `round7/extra.js` (timings, params,
+  confusion matrices, per-attack F1) from the full run; `make_standalone.py` inlines everything into
+  `round7/dist/*.html` (one file per variant, no dependencies; not committed, published as a GitHub release).
+- The user said there is no voice: they present themselves. "Narration" in D only means the explanatory sentences
+  shown one at a time; ask whether D should drop them and keep only the observation line.
+- Still open: the user's pick among A–D; page numbers or a contents page; live typing; U+FFFD for £ in
+  `fixture.js` (patched on display by `fix()`; the source text in `spamdet/explain.py` is correct).
+
+# Handoff (round 6): polish the LaTeX-paper explorer (SMS spam detection, project 4.6)
 
 ## Where things stand
 

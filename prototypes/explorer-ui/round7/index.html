@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<!-- PROTOTYPE round 7: start page listing the four variants. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SMS spam detection · round 7 prototypes</title>
+<link rel="stylesheet" href="r7.css">
+<style>
+  body { background:#111113; color:#ECEAE4; overflow:auto; }
+  main { max-width:1000px; margin:70px auto; padding:0 40px; }
+  h1 { font-size:46px; font-weight:400; margin:0 0 6px; }
+  .sub { color:#8D8C93; font-size:21px; margin-bottom:40px; }
+  a.v { display:grid; grid-template-columns:70px 1fr; gap:6px 20px; padding:22px 0; border-top:1px solid #2B2B31; color:inherit; text-decoration:none; }
+  a.v:hover h2 { text-decoration:underline; text-underline-offset:6px; }
+  a.v .k { font-family:var(--hand); font-size:46px; color:#F4D345; grid-row:span 2; }
+  a.v h2 { font-size:28px; margin:0; font-weight:700; }
+  a.v p { font-size:20px; line-height:1.45; margin:0; color:#c9c7c1; }
+  .keys { margin-top:34px; border-top:1px solid #2B2B31; padding-top:22px; font-size:19px; line-height:1.7; color:#c9c7c1; }
+  kbd { font-family:var(--tt); border:1px solid #555; border-radius:4px; padding:0 6px; }
+</style>
+</head>
+<body><main>
+<h1>Detecting SMS spam: round 7</h1>
+<div class="sub">Four looks over the same fourteen pages and the same real model outputs. Pick one; the bar at the bottom right of each page switches between them.</div>
+<a class="v" href="A-blackboard.html"><span class="k">A</span><h2>Blackboard</h2><p>Dark board, Computer Modern prose and KaTeX equations above a hand-drawn colour figure; the observation is a handwritten note in the margin with an arrow to what it describes.</p></a>
+<a class="v" href="B-dark-article.html"><span class="k">B</span><h2>Dark article</h2><p>The round-6 article (running header, numbered equations and figures, an <i>Observation.</i> line) typeset on a dark page with the hand-drawn colour figures.</p></a>
+<a class="v" href="C-paper-ink.html"><span class="k">C</span><h2>Paper and ink</h2><p>The same article on cream paper: closest to round 6, and the safest choice for a washed-out projector.</p></a>
+<a class="v" href="D-stage.html"><span class="k">D</span><h2>Stage</h2><p>Like a 3Blue1Brown video: a centred title and equation, one large figure, and the narration arriving one sentence at a time at the bottom, like subtitles.</p></a>
+<div class="keys"><kbd>→</kbd> / <kbd>Space</kbd> next step (each page reveals text, equation, figure, observation in turn) · <kbd>←</kbd> back · <kbd>A</kbd> show the whole page · <kbd>R</kbd> replay the figure · <kbd>M</kbd> next message · <kbd>[</kbd> <kbd>]</kbd> move the figure's slider · <kbd>F</kbd> fullscreen · <kbd>H</kbd> hide the prototype bar</div>
+</main></body>
+</html>
