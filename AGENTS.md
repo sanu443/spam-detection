@@ -95,7 +95,7 @@ Obfuscation also has direct tests, for its seeding and its examples.
 | `paper/apply_theme.js`, `paper/render.ps1` | Writes the deck's theme colours after pptxgenjs; exports .docx/.pptx to PDF via Microsoft Office COM |
 | `paper/out/` | The generated report and deck (.docx/.pptx + .pdf), committed. `paper/node_modules/` is git-ignored |
 | `docs/` | Course PDFs, local only (git-ignored: the repo is public and the assignment list names other students): `Proiecte_DL.pdf` (brief 4.6), `teme-IS-2026-2027.pdf` (assignment) |
-| `prototypes/explorer-ui/` | History only: the design rounds that led to the talk (`HANDOFF.md` lists them). Nothing imports it |
+| branch `explorer-prototype` | History only: the 14 design rounds that led to the talk, in `prototypes/explorer-ui/` (`HANDOFF.md` lists them). Not on `main` |
 | `data/`, `results/` | Created at runtime. `data/` and `results/*/models/` are git-ignored. Smoke runs are ignored too |
 
 ## Rules

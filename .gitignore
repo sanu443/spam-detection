@@ -13,8 +13,9 @@ docs/*.pdf
 # Node dependencies of the report and deck generators (npm install in paper/).
 paper/node_modules/
 
-# explorer prototypes: standalone builds are published as GitHub releases, not committed
-prototypes/explorer-ui/*/dist/
 
 # single-file build of the talk (scripts/build_presentation.py); published as a GitHub release
 spamdet/web/dist/
+
+# local leftovers of the design rounds (their history is on the branch explorer-prototype)
+/prototypes/
