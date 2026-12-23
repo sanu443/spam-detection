@@ -1,0 +1,89 @@
+/* PROTOTYPE round 14 (copy of round 13b's r13.css): round 7's "D · Stage" look (../round7/r7.css: fonts, KaTeX colours, controls, tables, step
+   reveal) for round 12's frames. CMU Serif text, centred title, hand-drawn figures (Excalifont labels) in both themes. */
+.page { padding:22px 70px 40px; font-size:22px; line-height:1.36; color:var(--ink); }
+.page.titlepage { padding:0; }
+.fbody { flex:1; min-height:0; display:flex; flex-direction:column; }
+.titlepage .fbody { justify-content:center; align-items:center; }
+
+/* corners: section (small caps) and frame number with the theme switch */
+.cornl { position:absolute; top:16px; left:34px; font-size:17px; color:var(--mute); font-variant:small-caps; letter-spacing:.06em; cursor:pointer; }
+.cornr { position:absolute; top:12px; right:30px; display:flex; gap:16px; align-items:center; font-size:17px; color:var(--mute); }
+.tbtn { font:16px var(--serif); font-style:italic; color:var(--mute); background:none; border:1px solid var(--faint); border-radius:14px; padding:1px 11px; cursor:pointer; }
+.tbtn:hover { color:var(--ink); border-color:var(--mute); }
+
+/* title of a frame: centred, as on round 7's stage; the workflow strip underneath */
+.ftitle { flex:none; display:flex; flex-direction:column; align-items:center; gap:8px; margin:2px 0 8px; }
+h1.t { font-size:44px; font-weight:400; text-align:center; margin:0; }
+
+/* the points */
+ul.pts { flex:none; width:1360px; margin:2px auto 4px; padding-left:1.1em; font-size:22px; line-height:1.34; }
+ul.pts li { margin:0 0 3px; }
+ul.pts li::marker { color:var(--mute); }
+ul.pts.big { font-size:29px; line-height:1.42; margin-top:50px; width:1300px; }
+ul.pts.big li { margin-bottom:24px; }
+
+/* figure */
+figure { margin:4px 0 0; }
+.ctrl { font-size:19px; margin-top:2px; min-height:28px; }
+.ctrl input[type=range] { width:300px; }
+.figbody > div { align-self:center; }
+
+/* under the figure: formula and observation side by side, separated by a hairline */
+.bottom { flex:none; display:flex; gap:34px; align-items:center; margin-top:8px; padding-top:8px; border-top:1px solid var(--faint); min-height:64px; }
+.eqcol { flex:1.2; min-width:0; }
+.eqcol .eqbox { font-size:23px; }
+.eqcol .eqbox .katex-display { margin:0; }
+.eqcol .where { font-size:17px; color:var(--mute); text-align:center; font-style:italic; margin-top:2px; }
+.eqcol .where .katex { font-style:normal; font-size:1.02em; }
+.eqcol .katex .text { font-family:var(--serif); }
+.bottom .obs { flex:1; font-size:19px; line-height:1.38; }
+.bottom .eqcol + .obs { border-left:1px solid var(--faint); padding-left:30px; }
+.bottom .obs:only-child { text-align:center; }
+.obs .k { font-weight:700; font-style:italic; color:var(--note); }
+
+/* tables */
+table.bt { font-size:21px; }
+table.bt td, table.bt th { padding:7px 16px; }
+table.bt.info { font-size:20px; max-width:1300px; }
+table.bt.info td, table.bt.info th { text-align:left; padding:6px 22px; white-space:normal; }
+table.bt.info td:first-child { color:var(--mute); white-space:nowrap; }
+.tnote { font-size:17px; color:var(--mute); margin-top:10px; font-style:italic; text-align:center; }
+
+/* title page (round 7's stage title) */
+.tp { text-align:center; }
+.tp h1 { font-size:68px; font-weight:400; line-height:1.15; margin:0; }
+.tp .au { font-size:30px; color:var(--ink); margin-top:22px; }
+.tp .meta { font-size:24px; color:var(--mute); margin-top:56px; }
+
+/* outline and references */
+ol.toc { list-style:none; margin:46px auto 0; padding:0; width:1060px; font-size:30px; }
+ol.toc li { display:grid; grid-template-columns:60px 260px 1fr; align-items:baseline; margin:0 0 20px; cursor:pointer; }
+ol.toc li:hover .s { text-decoration:underline; text-underline-offset:6px; }
+ol.toc .n { font-family:var(--hand); color:var(--note); font-size:34px; }
+ol.toc .d { font-size:21px; color:var(--mute); font-style:italic; }
+ol.refs { margin:40px auto 0; width:1300px; font-size:22px; line-height:1.45; padding-left:40px; }
+ol.refs li { margin-bottom:16px; }
+
+/* the workflow strip (from round 10) */
+.strip { display:flex; align-items:center; justify-content:center; flex-wrap:nowrap; }
+.strip .b { display:flex; flex-direction:column; align-items:center; font-size:16px; line-height:1.1; padding:3px 11px 4px; border:1.5px solid var(--faint); border-radius:7px; color:var(--mute); white-space:nowrap; cursor:pointer; }
+.strip .b small { font-family:var(--tt); font-size:13px; margin-top:2px; }
+.strip .b.done { color:var(--ink); border-color:var(--mute); }
+.strip .b.on { color:var(--ink); border-color:var(--c); background:color-mix(in srgb, var(--c) 16%, transparent); border-width:2.2px; font-weight:700; }
+.strip .b.on small { font-weight:400; }
+.strip .ar { width:22px; height:2px; background:var(--faint); position:relative; margin:0 3px; }
+.strip .ar::after { content:""; position:absolute; right:-1px; top:-4px; border:5px solid transparent; border-left:7px solid var(--faint); border-right:0; }
+.strip .lane { font-size:15px; color:var(--mute); font-variant:small-caps; letter-spacing:.08em; margin-right:14px; }
+.strip .lane.after { margin:0 0 0 14px; font-variant:normal; font-style:italic; letter-spacing:0; color:var(--note); }
+
+/* prototype bar: bottom right as in round 7 (H hides it) */
+
+/* round 13b: the formula and the example as two labelled cards (round 12's blocks, in round 7's hand) */
+.bottom { border-top:none; gap:22px; align-items:stretch; padding-top:4px; }
+.eqcol, .bottom .obs { border:1.5px solid var(--faint); border-radius:10px; padding:6px 18px 8px; }
+.bottom .eqcol + .obs { border-left:1.5px solid var(--faint); padding-left:18px; }
+.eqcol .lab { font-family:var(--hand); color:var(--note); font-size:19px; }
+.bottom .obs .k { display:block; font-family:var(--hand); font-style:normal; font-weight:400; font-size:19px; margin-bottom:2px; }
+.bottom .obs:only-child { text-align:left; }
+ul.pts { font-size:21px; line-height:1.3; }
+ul.pts li { margin-bottom:5px; }

@@ -51,9 +51,6 @@ class CnnLstmClassifier(Classifier):
         self.tokenizer = make_tokenizer(tokenizer_config or {"kind": "word"})
         self.device = resolve_device(device)
         self.net: CnnLstmNet | None = None
-        # Optional live-view hook: on_batch(epoch, batch, batches, loss, correct, size) after each optimiser step.
-        # It may raise to stop training (the explorer does when its browser tab goes away).
-        self.on_batch = None
 
     def _build_net(self):
         self.net = CnnLstmNet(self.tokenizer.vocab_size, **{k: self.params[k] for k in self.ARCH}).to(self.device)
@@ -80,7 +77,6 @@ class CnnLstmClassifier(Classifier):
             self.net.train()
             order = torch.from_numpy(rng.permutation(len(train)))
             total, correct = 0.0, 0
-            batches = -(-len(order) // p["batch_size"])
             for start in range(0, len(order), p["batch_size"]):
                 idx = order[start:start + p["batch_size"]]
                 xb, yb = x_train[idx].to(self.device), y_train[idx].to(self.device)
@@ -90,10 +86,7 @@ class CnnLstmClassifier(Classifier):
                 loss.backward()
                 optimizer.step()
                 total += loss.item() * len(idx)
-                hits = ((logits >= 0).float() == yb).sum().item()
-                correct += hits
-                if self.on_batch:
-                    self.on_batch(epoch, start // p["batch_size"] + 1, batches, loss.item(), hits, len(idx))
+                correct += ((logits >= 0).float() == yb).sum().item()
 
             val_logits = self._logits(x_val)
             val_loss = loss_fn(val_logits.to(self.device), y_val.to(self.device)).item()

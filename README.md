@@ -11,6 +11,7 @@ A CNN-LSTM text classifier trained on the UCI SMS Spam Collection, with the brie
 - **Reproduction notebook:** [`notebooks/reproduce.ipynb`](notebooks/reproduce.ipynb) · [Open in Colab](https://colab.research.google.com/github/sanu443/spam-detection/blob/main/notebooks/reproduce.ipynb)
 - **GitHub:** [https://github.com/sanu443/spam-detection](https://github.com/sanu443/spam-detection)
 - **Report:** [`paper/out/Technical-Report.pdf`](paper/out/Technical-Report.pdf) · **Slides:** [`paper/out/Presentation.pptx`](paper/out/Presentation.pptx) ([PDF](paper/out/Presentation.pdf))
+- **Interactive presentation (the talk):** [`spamdet/web/`](spamdet/web/index.html), `uv run spamdet explore` (see [Presentation](#presentation-the-talk))
 
 ## Setup
 
@@ -18,7 +19,7 @@ You need [uv](https://docs.astral.sh/uv/). It installs Python 3.12 and the CUDA 
 
 ```powershell
 uv sync                    # creates .venv with every dependency (CUDA 12.8 PyTorch wheel)
-uv run pytest -q           # 52 tests: CPU only, offline, about 20 s
+uv run pytest -q           # about 150 tests: CPU only, offline, about 1 min (11 drive the presentation in Edge or Chrome)
 ```
 
 Training uses the GPU when PyTorch sees one and the CPU otherwise. Set `device` in a config, or pass
@@ -96,6 +97,31 @@ that it runs top to bottom before publishing:
 uv run python scripts/check_notebook.py smoke
 ```
 
+## Presentation (the talk)
+
+The talk is an interactive web page, not a slide file: 22 frames that follow one SMS through the model, with one
+hand-drawn figure per frame. Every value on screen is a real output of the trained models from the committed
+run (`spamdet/web/data.js`).
+
+```powershell
+uv run spamdet explore       # serves it at http://127.0.0.1:8600 and opens the browser
+```
+
+`spamdet/web/index.html` also opens by double-click, with no server. Served by `spamdet explore`, the page gets
+one more button, **your message**: a typed SMS is scored live by the trained models, and every figure then
+follows it (about 60 ms per message on the CPU). This needs the run's models on disk (`results/<run>/models/`, rebuilt by a full run).
+
+- **Order:** overview, task and data, training / validation / test data, the six stages of the network
+  (tokens, embedding, convolution, max-pooling, LSTM, output), the training algorithm, epochs and early
+  stopping, the Naive Bayes baseline, disguised words and sub-words, robustness, results, conclusions; then
+  an appendix (training setup, implementation, references).
+- **Keys:** `→` / `Space` next step, `←` back, `O` outline, `M` next example message, `L` your own message,
+  `R` replay the figure, `A` show the whole frame, `T` light / dark, `F` fullscreen, `?` the key list.
+- **Refresh the data** after a new full run: `uv run spamdet explore --export` rewrites `spamdet/web/data.js`.
+- **One file to carry:** `uv run python scripts/build_presentation.py` writes
+  `spamdet/web/dist/presentation.html` (fonts, maths and data inlined; works offline). The latest build is
+  attached to the repository's GitHub release `presentation`.
+
 ## Dashboard (live demo)
 
 ```powershell
@@ -115,8 +141,9 @@ dashboard needs that run's trained models. If they're missing or fail to load, i
 
 ## Software design
 
-One package, `spamdet`, with three thin faces: the command line, the notebook and the dashboard. All of
-them call `run_experiment(config, dataset)` and the reporting functions. See [`AGENTS.md`](AGENTS.md) for the
+One package, `spamdet`, with thin faces: the command line, the notebook, the dashboard and the presentation.
+The first three call `run_experiment(config, dataset)` and the reporting functions; the presentation reads
+per-stage traces of the trained models from `spamdet.explain`. See [`AGENTS.md`](AGENTS.md) for the
 module map.
 
 ### Starting point
@@ -144,6 +171,7 @@ out-of-vocabulary token, padding, an embedding layer and a sigmoid output). Ever
 - **Reproducibility tooling.** Declarative TOML configs, a JSON results record per run, and report tables and
   figures generated from it.
 - **The Streamlit dashboard.**
+- **The interactive presentation** and the per-stage model traces behind it (`spamdet/explain.py`).
 
 ### Libraries
 
@@ -152,7 +180,7 @@ out-of-vocabulary token, padding, an embedding layer and a sigmoid output). Ever
 - Hugging Face `tokenizers`: BPE encoding.
 - pandas and matplotlib: tables and figures.
 - Streamlit: the dashboard.
-- pytest: tests.
+- pytest: tests; Playwright drives the presentation in a browser.
 
 ## Report and slides
 

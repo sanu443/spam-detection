@@ -15,3 +15,6 @@ paper/node_modules/
 
 # explorer prototypes: standalone builds are published as GitHub releases, not committed
 prototypes/explorer-ui/*/dist/
+
+# single-file build of the talk (scripts/build_presentation.py); published as a GitHub release
+spamdet/web/dist/

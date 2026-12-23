@@ -1,0 +1,265 @@
+"""The presentation's server (``spamdet explore``) over real HTTP, on the session's smoke run: static files,
+every API route, error statuses, path traversal, and the ``--export`` snapshot."""
+import http.client
+import json
+import threading
+from pathlib import Path
+from urllib.parse import quote, urlencode
+
+import pytest
+
+from spamdet import explain
+from spamdet.cli import main
+from spamdet.explorer import WEB, Explorer, export, make_server, static_file
+
+TEXT = "WINNER!! Claim your £900 cash prize now"
+
+
+@pytest.fixture(scope="module")
+def explorer(fixture_record):
+    return Explorer(fixture_record["path"])
+
+
+@pytest.fixture(scope="module")
+def web(tmp_path_factory):
+    """A small site next to a file that must stay out of reach."""
+    root = tmp_path_factory.mktemp("site")
+    (root / "secret.txt").write_text("secret", encoding="utf-8")
+    web = root / "web"
+    (web / "vendor" / "fonts").mkdir(parents=True)
+    (web / "index.html").write_text("<!DOCTYPE html><title>deck</title>", encoding="utf-8")
+    (web / "deck.css").write_text("body{}", encoding="utf-8")
+    (web / "deck.js").write_text("// £", encoding="utf-8")
+    (web / "my file.json").write_text("{}", encoding="utf-8")
+    (web / "vendor" / "fonts" / "a.woff2").write_bytes(b"wOF2\x00\x01")
+    (web / "blob.bin").write_bytes(b"\x00")
+    return web
+
+
+@pytest.fixture(scope="module")
+def server(explorer, web):
+    srv = make_server(explorer, port=0, web=web)
+    thread = threading.Thread(target=srv.serve_forever, daemon=True)
+    thread.start()
+    yield srv
+    srv.shutdown()
+    srv.server_close()
+    thread.join(5)
+
+
+def request(server, method, path, body=None):
+    """(status, content type, body bytes). ``http.client`` sends ``path`` as written, dots and all."""
+    conn = http.client.HTTPConnection("127.0.0.1", server.server_address[1], timeout=30)
+    try:
+        headers = {"Content-Type": "application/json"} if body is not None else {}
+        conn.request(method, path, body=body, headers=headers)
+        r = conn.getresponse()
+        return r.status, r.getheader("Content-Type"), r.read()
+    finally:
+        conn.close()
+
+
+def api(server, route, /, **query):
+    status, ctype, body = request(server, "GET", f"/api/{route}?{urlencode(query)}")
+    assert ctype == "application/json; charset=utf-8"
+    return status, json.loads(body)
+
+
+def test_root_serves_the_page(server):
+    status, ctype, body = request(server, "GET", "/")
+    assert (status, ctype) == (200, "text/html; charset=utf-8") and b"<title>deck</title>" in body
+    assert request(server, "GET", "/index.html?v=2")[2] == body
+
+
+@pytest.mark.parametrize("path, ctype", [
+    ("/deck.css", "text/css; charset=utf-8"), ("/deck.js", "text/javascript; charset=utf-8"),
+    ("/vendor/fonts/a.woff2", "font/woff2"), ("/my%20file.json", "application/json; charset=utf-8"),
+    ("/blob.bin", "application/octet-stream"),
+])
+def test_static_files_get_their_content_type(server, web, path, ctype):
+    status, got, body = request(server, "GET", path)
+    assert (status, got) == (200, ctype)
+    assert body == (web / path.lstrip("/").replace("%20", " ")).read_bytes()
+
+
+def test_head_sends_headers_without_a_body(server):
+    assert request(server, "HEAD", "/deck.css") == (200, "text/css; charset=utf-8", b"")
+
+
+@pytest.mark.parametrize("path", [
+    "/../secret.txt", "/..%2fsecret.txt", "/%2e%2e/secret.txt", "/..%5csecret.txt", "/..\\secret.txt",
+    "/vendor/../../secret.txt", "//../secret.txt", "/vendor/fonts/../../../secret.txt", "/missing.js", "/vendor",
+    "/vendor/", "/deck.js::$DATA", "/C:/Windows/win.ini", "/%00", "/.", "/..",
+])
+def test_nothing_outside_the_web_folder_is_served(server, path):
+    status, _, body = request(server, "GET", path)
+    assert status == 404 and b"secret" not in body
+
+
+def test_static_file_resolves_only_inside_the_folder(web):
+    assert static_file(web, "/") == (web / "index.html").resolve()
+    assert static_file(web, "/vendor/../deck.js") == (web / "deck.js").resolve()  # stays inside: fine
+    assert static_file(web, "/../secret.txt") is None
+    assert static_file(web, quote(str(web.parent / "secret.txt"))) is None
+
+
+def test_the_shipped_web_folder_has_a_page():
+    assert static_file(WEB, "/") == (WEB / "index.html").resolve()
+
+
+def test_info_is_answered_from_the_record_without_loading_models(fixture_record):
+    fresh = Explorer(fixture_record["path"])
+    info = fresh.info({})
+    assert fresh._models is None
+    assert info["run_id"] == fixture_record["run_id"] and info["presets"] == explain.PROBE_MESSAGES
+    assert set(info["models"]) == set(info["metrics"]) == set(fixture_record["variants"])
+    assert info["models"]["cnn_lstm_word"]["trainable_parameters"] > 0
+
+
+def test_api_info(server, fixture_record):
+    status, info = api(server, "info")
+    assert status == 200 and info["run_id"] == fixture_record["run_id"]
+    assert info["types"] and info["dataset"] == fixture_record["dataset"]
+
+
+def test_api_predict_get_and_post_agree(server, explorer):
+    status, one = api(server, "predict", text=TEXT)
+    assert status == 200 and set(one) == set(explorer.models)
+    assert all(len(v) == 1 and 0 <= v[0] <= 1 for v in one.values())
+    status, _, body = request(server, "POST", "/api/predict", json.dumps({"texts": [TEXT, "see you at home"]}))
+    many = json.loads(body)
+    assert status == 200 and all(len(v) == 2 for v in many.values())
+    assert {n: v[:1] for n, v in many.items()} == one
+
+
+def test_api_trace_has_the_shape_of_a_preset(server, explorer):
+    status, trace = api(server, "trace", text=TEXT)
+    assert status == 200 and trace["text"] == TEXT  # the pound sign survives the round trip
+    assert trace == json.loads(json.dumps(explain.trace(explorer.models, TEXT)))
+    preset = explain.presentation_data(explorer.record, explorer.models)["fixture"]["presets"]["Clear spam"]
+
+    def shape(x):
+        return {k: shape(v) for k, v in x.items()} if isinstance(x, dict) else type(x).__name__
+
+    assert shape(trace) == shape(preset)
+    for name, t in trace["cnn"].items():
+        assert t["prob"] == pytest.approx(trace["predict"][name][0], abs=1e-4)
+        assert len(t["embedding"][0]) == min(explain.EMBEDDING_DIMS_SHOWN, explorer.models[name].params["embedding_dim"])
+
+
+def test_api_trace_accepts_an_empty_message(server):
+    status, trace = api(server, "trace", text="")
+    assert status == 200 and trace["tokens"]["cnn_lstm_word"]["tokens"] == []
+
+
+def test_api_network_bpe_bayes_tokenize(server, fixture_record):
+    status, net = api(server, "network", text=TEXT)
+    assert status == 200 and net["torch_hidden_matches"]
+    assert net["description"] == fixture_record["variants"]["cnn_lstm_word"]["seeds"][0]["description"]
+    status, bpe_net = api(server, "network", text=TEXT, model="cnn_lstm_bpe")
+    assert status == 200 and bpe_net["description"]["tokenizer"]["kind"] == "bpe"
+    status, bpe = api(server, "bpe", text=TEXT)
+    assert status == 200 and bpe["words"] and bpe["tokens"]
+    status, bayes = api(server, "bayes", text=TEXT)
+    assert status == 200 and 0 <= bayes["prob"] <= 1 and bayes["top"]["spam"]
+    status, tokens = api(server, "tokenize", text=TEXT)
+    assert status == 200 and set(tokens) == set(fixture_record["variants"])
+
+
+def test_api_embedding_obfuscate_dataset_game_results(server, fixture_record):
+    status, emb = api(server, "embedding", n=30)
+    assert status == 200 and 2 <= len(emb["points"]) <= 30
+    status, word = api(server, "obfuscate", word="free", kind="leet")
+    assert status == 200 and word["text"] != "free"
+    status, same = api(server, "obfuscate", text=TEXT, strength=0)
+    assert status == 200 and same["text"] == TEXT
+    status, changed = api(server, "obfuscate", text=TEXT, strength=1, types="leet,swap", seed=3)
+    assert status == 200 and changed["text"] != TEXT
+    status, data = api(server, "dataset")
+    assert status == 200 and data["source"] == "training split" and data["dataset"] == fixture_record["dataset"]
+    status, game = api(server, "game", level=2, n=4)
+    assert status == 200 and game["items"] and game["level"] == 2
+    status, results = api(server, "results")
+    assert status == 200 and results["run_id"] == fixture_record["run_id"]
+
+
+@pytest.mark.parametrize("name, query, status", [
+    ("trace", {}, 400), ("predict", {}, 400), ("network", {}, 400), ("tokenize", {}, 400),
+    ("network", {"text": "hi", "model": "naive_bayes"}, 400), ("network", {"text": "hi", "model": "nope"}, 400),
+    ("bayes", {"text": "hi", "model": "cnn_lstm_word"}, 400), ("embedding", {"n": "many"}, 400),
+    ("obfuscate", {"text": "hi", "types": "nope"}, 400), ("obfuscate", {"word": "hi", "kind": "nope"}, 400),
+    ("obfuscate", {"text": "hi", "strength": "x"}, 400),
+    ("nope", {"text": "hi"}, 404), ("train", {}, 404), ("code", {"name": "fit"}, 404), ("", {}, 404),
+])
+def test_bad_requests_get_a_json_error(server, name, query, status):
+    got, body = api(server, name, **query)
+    assert got == status and isinstance(body["error"], str) and body["error"]
+
+
+def test_post(server):
+    status, ctype, body = request(server, "POST", "/api/trace", json.dumps({"text": TEXT}))
+    assert status == 200 and ctype.startswith("application/json") and json.loads(body)["text"] == TEXT
+    assert request(server, "POST", "/api/trace", "{not json")[0] == 400
+    assert request(server, "POST", "/api/trace", "[1, 2]")[0] == 400
+    assert request(server, "POST", "/api/trace", json.dumps({"text": 5}))[0] == 400
+    assert request(server, "POST", "/api/predict", json.dumps({"texts": "one string"}))[0] == 400
+    assert request(server, "POST", "/api/nope", "{}")[0] == 404
+    assert request(server, "POST", "/index.html", "{}")[0] == 404
+
+
+def test_a_run_without_saved_models_says_so(fixture_record, tmp_path):
+    (tmp_path / "results.json").write_text(Path(fixture_record["path"]).read_text(encoding="utf-8"), encoding="utf-8")
+    bare = Explorer(tmp_path)
+    assert bare.info({})["run_id"] == fixture_record["run_id"]
+    srv = make_server(bare, port=0)
+    thread = threading.Thread(target=srv.serve_forever, daemon=True)
+    thread.start()
+    try:
+        status, body = api(srv, "trace", text="hi")
+    finally:
+        srv.shutdown()
+        srv.server_close()
+    assert status == 503 and "no saved models" in body["error"]
+    with pytest.raises(FileNotFoundError, match="no saved models"):
+        export(tmp_path, tmp_path / "data.js")
+    with pytest.raises(FileNotFoundError):
+        Explorer(tmp_path / "empty-results-folder-that-does-not-exist")
+
+
+def read_data_js(path):
+    raw = path.read_bytes()
+    assert raw.isascii() and b"\r" not in raw
+    header, fixture, extra = raw.decode("ascii").rstrip("\n").split("\n")
+    return (header, json.loads(fixture.removeprefix("window.FIXTURE = ").removesuffix(";")),
+            json.loads(extra.removeprefix("window.EXTRA = ").removesuffix(";")))
+
+
+def test_export_cli_writes_a_parsable_deterministic_snapshot(fixture_record, tmp_path, capsys):
+    out = tmp_path / "web" / "data.js"
+    assert main(["explore", "--results", fixture_record["path"], "--export", str(out)]) == 0
+    assert str(out) in capsys.readouterr().out
+    header, fixture, extra = read_data_js(out)
+    assert fixture_record["run_id"] in header
+    assert fixture["run_id"] == extra["run_id"] == fixture_record["run_id"]
+    assert set(fixture["presets"]) == set(explain.PROBE_MESSAGES)
+    assert "£" in fixture["presets"]["Obfuscated spam"]["text"]
+    assert set(extra["epochs"]) == set(extra["history"]) == {"cnn_lstm_word", "cnn_lstm_bpe"}
+    first = out.read_bytes()
+    export(fixture_record["path"], out)
+    assert out.read_bytes() == first
+
+
+def test_export_cli_reads_an_analysis_file_and_rejects_another_runs(fixture_record, tmp_path, capsys):
+    analysis = tmp_path / "analysis.json"
+    per_type = {"naive_bayes": {"leet": {"mean": 0.9, "std": 0.0}}}
+    analysis.write_text(json.dumps({"run_id": fixture_record["run_id"], "strength": 0.5, "per_type": per_type}),
+                        encoding="utf-8")
+    out = tmp_path / "data.js"
+    assert main(["explore", "--results", fixture_record["path"], "--export", str(out),
+                 "--analysis", str(analysis)]) == 0
+    assert read_data_js(out)[2]["per_type"] == per_type
+    analysis.write_text(json.dumps({"run_id": "other", "strength": 0.5, "per_type": {}}), encoding="utf-8")
+    assert main(["explore", "--results", fixture_record["path"], "--export", str(out),
+                 "--analysis", str(analysis)]) == 2
+    assert "other" in capsys.readouterr().err
+    assert main(["explore", "--results", str(tmp_path / "no-such-folder"), "--export", str(out)]) == 2

@@ -1,3 +1,36 @@
+# Final (2026-12-23): the talk moved into the package
+
+The presentation is no longer a prototype. Round 14 was shortened (two short points per frame, 22 frames, navigation
+buttons, key list, live "your message") and moved to `spamdet/web/` (`index.html`, `deck.js`, `deck.css`, `data.js`,
+`vendor/`); `uv run spamdet explore` serves it, `tests/test_presentation.py` drives it in a browser, and
+`scripts/build_presentation.py` builds the single file. Everything below is history: the rounds that led there.
+
+# Round 14 (2026-12-17): round 13b plus training epochs, the training algorithm, and validation vs test
+
+The user asked for round 13b again, with the slides also covering training epochs, the training algorithm, and
+the difference between the test and validation data.
+
+- `round14/index.html` + `r14.js` + `r14.css`: copies of round 13b (same look, engine, figures, assets from `../round7/`),
+  22 frames instead of 19. The outline descriptions of Data and Training are updated.
+- New **Training, validation and test data** (Data section, after "Task and data"): the three disjoint stratified
+  splits and their roles. Training changes the weights (and alone fits the vocabulary, the BPE merges and the Naive
+  Bayes counts). Validation is scored every epoch but never updates a weight; it picks the stopping epoch, so it is
+  slightly optimistic. Test is used once, nothing is tuned on it, and the disguised test sets come from it.
+  Figure `splitsFigure` (bars → role boxes, a "during training / after training" frame, hover per row). Formula:
+  $\hat\theta = \theta^{(e^*)}$, $e^*$ = argmin of the validation loss, $F_1$ reported on $D_{test}$.
+- **Training objective and setup**: the points no longer repeat backprop/Adam (moved to the next frame); they cover
+  class weighting and regularisation.
+- New **Training algorithm: mini-batch gradient descent**: gradient descent, mini-batches (113 updates per epoch),
+  backpropagation (through time in the LSTM), Adam. Figure `loopFigure`: shuffle → mini-batch → forward → loss +
+  backprop → Adam step, the inner loop (113 per epoch), then validation and the outer "next epoch" loop (hover per box).
+  The formula is Adam's update rule.
+- **Epochs and training curves** (was "Training curves"): opens with the definition of an epoch.
+- New **How many epochs?**: under- vs overfitting, and every run's epochs. Figure `epochsFigure`: 4 networks ×
+  3 seeds, kept epochs (hatched) up to the best one, 3 discarded epochs of patience, against the limit of 20.
+  `EPOCHS` in `r14.js` is copied from `results/full-20261212-161324/results.json` (the fixture has only seed 0's
+  history). Runs last 4–7 epochs (62 in all), with best epochs 1–4. Formula: the early-stopping rule.
+- Build: `make_standalone.py round14` → `round14/dist/index.html`. Still open: the user's verdict.
+
 # Round 13 (2026-12-17): a presentation in round 7's Stage look, with formal LaTeX-like content
 
 The user's direction after round 11: a presentation, not a document; formal like a LaTeX presentation; keep the theme

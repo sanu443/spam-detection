@@ -1,4 +1,5 @@
-"""Look inside trained models, for the visual explorer (``spamdet explore``). Pure functions over classifiers.
+"""Look inside trained models, for the interactive presentation (``spamdet explore``). Pure functions over
+classifiers.
 
 Each function returns plain JSON-safe data computed by the real models, never a re-implementation:
 
@@ -8,28 +9,25 @@ Each function returns plain JSON-safe data computed by the real models, never a 
 - ``cnn_trace``: every layer of the CNN-LSTM for one message: embeddings, convolution, pooling, the LSTM's
   gates and states per step (recomputed from its weights and checked against PyTorch), and token occlusion.
 - ``embedding_map``: the embedding table projected to 2D, with each token's spam score on its own.
-- ``dataset_overview``, ``game_wave``, ``results_view``: data for the inbox, game and results pages.
-- ``train_live``: trains a fresh CNN-LSTM and reports every batch, probe messages and words as it learns.
-- ``source``: the real source code behind each page, for the code drawer.
+- ``dataset_overview``, ``game_wave``, ``results_view``: label-specific words, obfuscated test messages with
+  every model's verdict, and the record's results.
+- ``trace``: all of the above for one message, the shape of a preset and of ``/api/trace``.
+- ``presentation_data`` / ``to_js``: the snapshot the presentation reads (``spamdet/web/data.js``), including
+  how many epochs each seed trained and which epoch was kept.
 """
 from __future__ import annotations
 
-import inspect
+import json
 import math
 import re
-import time
 from collections import Counter
-from pathlib import Path
 
 import numpy as np
 
-from .evaluation import THRESHOLD, threshold_metrics
+from .evaluation import THRESHOLD
 from .obfuscation import TYPES, obfuscate, obfuscate_all
 
-ROOT = Path(__file__).resolve().parents[1]
-# Short words a person reads as clearly hammy or spammy: the live-training page watches them sort themselves.
-PROBE_WORDS = ["free", "win", "prize", "claim", "cash", "urgent", "txt", "call", "mobile", "reply", "stop",
-               "love", "home", "sorry", "later", "dinner", "lol", "tonight", "ok", "hey"]
+# The presentation's preset messages (the keys of ``FIXTURE.presets``).
 PROBE_MESSAGES = {
     "Clear spam": "WINNER!! You have been selected to receive a £900 cash prize. To claim call 09061701461 now.",
     "Clear ham": "Hey, are you still coming over for dinner tonight? I'm making pasta",
@@ -89,8 +87,11 @@ def bpe_trace(model, text: str, max_words: int = 40) -> dict:
     from .tokenizers import PREFIX
 
     tok = model.tokenizer
-    merges = tok.merges()
-    rank = {pair: i for i, pair in enumerate(merges)}
+    cached = getattr(tok, "_merge_ranks", None)  # parsing the merges out of the tokenizer costs ~10 ms a call
+    if cached is None:
+        merges = tok.merges()
+        cached = tok._merge_ranks = (merges, {pair: i for i, pair in enumerate(merges)})
+    merges, rank = cached
     words = []
     for word, (start, end) in tok.pre_tokenize(text)[:max_words]:
         seq = [word[0]] + [PREFIX + ch for ch in word[1:]]
@@ -266,7 +267,7 @@ def dataset_overview(record: dict, texts: list[str] | None = None, labels=None, 
     def odds(w):
         return math.log((counts[1][w] + 1) / (n[1] + 2)) - math.log((counts[0][w] + 1) / (n[0] + 2))
 
-    ranked = sorted(words, key=odds)
+    ranked = sorted(words, key=lambda w: (odds(w), w))  # the word breaks ties: a set has no stable order
     pick = lambda ws, y: [{"word": w, "count": counts[y][w], "log_odds": _r(odds(w), 3)} for w in ws]  # noqa: E731
     return {"dataset": record["dataset"], "source": "training split" if texts is not record["test_set"]["texts"]
             else "test split", "spam_words": pick(ranked[::-1][:n_words], 1), "ham_words": pick(ranked[:n_words], 0)}
@@ -309,92 +310,115 @@ def results_view(record: dict) -> dict:
             "variants": variants, "strengths": record["config"]["obfuscation"]["strengths"]}
 
 
-# ---------------------------------------------------------------- live training
+# ---------------------------------------------------------------- one message, every model
 
-class StopTraining(Exception):
-    pass
-
-
-def train_live(splits, emit, tokenizer: str = "word", params: dict | None = None, slowmo: float = 0.0,
-               probe_every: int = 4, device: str = "auto", seed: int = 0) -> dict:
-    """Train a fresh CNN-LSTM on ``splits.train`` with the real ``CnnLstmClassifier.fit``, calling ``emit(event)``
-    for every batch, every ``probe_every`` batches with probe messages' and words' P(spam), and every epoch.
-    ``emit`` may raise ``StopTraining``. ``slowmo`` seconds are slept per batch so people can watch."""
-    from .cnn_lstm import CnnLstmClassifier
-    from .environment import set_seed
-
-    set_seed(seed)
-    tok_config = {"kind": tokenizer, "vocab_size": 5000 if tokenizer == "word" else 4000}
-    model = CnnLstmClassifier(params, seed, tokenizer_config=tok_config, device=device)
-    probes = list(PROBE_MESSAGES.items())
-    started = time.perf_counter()
-    state = {"step": 0}
-
-    def probe(step):
-        was = model.net.training
-        p_msgs = model.predict_proba([t for _, t in probes])
-        p_words = model.predict_proba(PROBE_WORDS)
-        model.net.train(was)
-        emit({"type": "probe", "step": step, "messages": {k: _r(p) for (k, _), p in zip(probes, p_msgs)},
-              "words": {w: _r(p) for w, p in zip(PROBE_WORDS, p_words)}})
-
-    def on_batch(epoch, batch, batches, loss, hits, size):
-        state["step"] += 1
-        if state["step"] == 1:
-            emit({"type": "start", "train": len(splits.train), "val": len(splits.val), "batches": batches,
-                  "device": model.device, "params": model.params, "vocab": model.tokenizer.vocab_size,
-                  "max_len": model.tokenizer.max_len,
-                  "parameters": sum(p.numel() for p in model.net.parameters())})
-        emit({"type": "batch", "step": state["step"], "epoch": epoch, "batch": batch, "batches": batches,
-              "loss": _r(loss), "accuracy": _r(hits / size)})
-        if state["step"] % probe_every == 0 or batch == 1:
-            probe(state["step"])
-        if slowmo:
-            time.sleep(slowmo)
-
-    def log(line):
-        if model.history:
-            emit({"type": "epoch", **model.history[-1]})
-
-    model.on_batch = on_batch
-    model.fit(splits.train, splits.val, log=log)
-    probe(state["step"])
-    probs = model.predict_proba(splits.test.texts)
-    metrics = threshold_metrics(splits.test.labels, probs)
-    result = {"type": "done", "best_epoch": model.best_epoch, "seconds": _r(time.perf_counter() - started, 2),
-              "test": metrics, "stopped_early": len(model.history) < model.params["epochs"]}
-    emit(result)
-    return result
+EMBEDDING_DIMS_SHOWN = 24  # embedding rows are cut to this many dimensions: enough to draw, a fifth of the size
 
 
-# ---------------------------------------------------------------- code
+def _role(models: dict, preferred: str, kind: str, tokenizer: str | None = None) -> str | None:
+    """The model playing one part in the presentation: ``preferred`` when the run has it, else the first model of
+    that kind (and tokenizer), so runs with other variant names still work."""
+    def fits(m):
+        return m.kind == kind and (tokenizer is None or m.tokenizer.kind == tokenizer)
 
-def _targets():
-    from . import classifiers, cnn_lstm, obfuscation, tokenizers
+    if preferred in models and fits(models[preferred]):
+        return preferred
+    return next((n for n, m in models.items() if fits(m)), None)
 
-    return {
-        "word_tokenizer": tokenizers.WordTokenizer, "encode": tokenizers.Tokenizer.encode,
-        "bpe_tokenizer": tokenizers.BpeTokenizer, "train_bpe_merges": tokenizers.train_bpe_merges,
-        "naive_bayes": classifiers.NaiveBayesClassifier, "cnn_lstm_net": cnn_lstm.CnnLstmNet,
-        "fit": cnn_lstm.CnnLstmClassifier.fit, "obfuscate": obfuscation.obfuscate,
-        "perturbations": obfuscation._perturb_word, "nb_explain": nb_explain, "cnn_trace": cnn_trace,
+
+def base_models(models: dict) -> dict:
+    """The three models the presentation walks through: Naive Bayes, the word CNN-LSTM and the BPE CNN-LSTM."""
+    names = [_role(models, "naive_bayes", "naive_bayes"), _role(models, "cnn_lstm_word", "cnn_lstm", "word"),
+             _role(models, "cnn_lstm_bpe", "cnn_lstm", "bpe")]
+    return {n: models[n] for n in names if n is not None}
+
+
+def trace(models: dict, text: str) -> dict:
+    """Everything the presentation shows for one message: ``text``, ``tokens`` (the three base models),
+    ``predict`` (every model), ``nb`` (Naive Bayes log-odds), ``bpe`` (merge replay) and ``cnn`` (one layer-by-layer
+    trace per base CNN-LSTM, embedding rows cut to ``EMBEDDING_DIMS_SHOWN``). A part is None when the run has no
+    model for it."""
+    base = base_models(models)
+    nb = next((m for m in base.values() if m.kind == "naive_bayes"), None)
+    bpe = next((m for m in base.values() if m.kind == "cnn_lstm" and m.tokenizer.kind == "bpe"), None)
+    cnn = {}
+    for name, model in base.items():
+        if model.kind == "cnn_lstm":
+            t = cnn_trace(model, text)
+            t["embedding"] = [row[:EMBEDDING_DIMS_SHOWN] for row in t["embedding"]]
+            cnn[name] = t
+    return {"text": text, "tokens": tokenize(base, text), "predict": predict(models, [text]),
+            "nb": nb_explain(nb, text) if nb else None, "bpe": bpe_trace(bpe, text) if bpe else None, "cnn": cnn}
+
+
+# ---------------------------------------------------------------- the presentation's data snapshot
+
+def training_epochs(record: dict) -> tuple[dict, dict]:
+    """Per CNN-LSTM variant and seed: (``epochs``, ``history``). ``epochs`` says how long training ran and which
+    epoch's weights were kept (early stopping on validation loss); ``history`` is the per-epoch record as stored."""
+    epochs, history = {}, {}
+    for name, v in record["variants"].items():
+        if not any(s["history"] for s in v["seeds"]):
+            continue  # trained in one step (Naive Bayes): no epochs
+        epochs[name], history[name] = [], []
+        for s in v["seeds"]:
+            h, params = s["history"], s["description"].get("params", {})
+            best = s["description"].get("best_epoch") or (min(h, key=lambda e: e["val_loss"])["epoch"] if h else None)
+            epochs[name].append({"seed": s["seed"], "epochs_run": len(h), "best_epoch": best,
+                                 "max_epochs": params.get("epochs"), "patience": params.get("patience"),
+                                 "stopped_early": len(h) < params.get("epochs", len(h))})
+            history[name].append({"seed": s["seed"], "history": h})
+    return epochs, history
+
+
+def presentation_data(record: dict, models: dict, analysis: dict | None = None) -> dict:
+    """``{"fixture": ..., "extra": ...}``: everything ``spamdet/web`` reads from ``window.FIXTURE`` and
+    ``window.EXTRA``, computed from a results record and its first-seed models. ``analysis`` is
+    ``paper/analysis.json`` (per-attack-type F1); without it ``extra["per_type"]`` is empty."""
+    base = base_models(models)
+    nb = next((m for m in base.values() if m.kind == "naive_bayes"), None)
+    word = next((m for m in base.values() if m.kind == "cnn_lstm" and m.tokenizer.kind == "word"), None)
+    res = results_view(record)
+    fixture = {
+        "run_id": record["run_id"], "dataset": record["dataset"],
+        "presets": {name: trace(models, text) for name, text in PROBE_MESSAGES.items()},
+        "nb_prior": None, "nb_weights": {}, "word_vocab": [], "nb_top": {"spam": [], "ham": []},
+        "overview": dataset_overview(record),
+        "game": [game_wave(base, record, level, 8, seed=3)["items"] for level in (1, 3, 5)],
+        "results": {k: v for k, v in res.items() if k != "variants"} | {"variants": {
+            n: {"probs": v["probs"], "metrics": v["metrics"], "robustness": v["robustness"], "history": v["history"]}
+            for n, v in res["variants"].items()}},
+        "embedding": embedding_map(word, 300)["points"] if word else [],
     }
+    if nb:
+        names = nb.vectorizer.get_feature_names_out()
+        weight = nb.model.feature_log_prob_[1] - nb.model.feature_log_prob_[0]
+        fixture["nb_prior"] = _r(nb.model.class_log_prior_[1] - nb.model.class_log_prior_[0])
+        fixture["nb_weights"] = {n: _r(w, 3) for n, w in zip(names, weight) if " " not in n}
+        fixture["nb_top"] = nb_top_words(nb, 20)
+    if word:
+        fixture["word_vocab"] = sorted(word.tokenizer.vocab, key=word.tokenizer.vocab.get)
+
+    if analysis is not None and analysis.get("run_id") != record["run_id"]:
+        raise ValueError(f"The analysis is from run {analysis.get('run_id')}, not {record['run_id']}.")
+    extra = {"run_id": record["run_id"], "analysis_strength": analysis["strength"] if analysis else None,
+             "per_type": analysis["per_type"] if analysis else {}, "variants": {}}
+    for name, v in record["variants"].items():
+        s0, t = v["seeds"][0], v["aggregate"]["timings"]
+        extra["variants"][name] = {
+            "train_s": t["train_s"]["mean"], "infer_ms": t["infer_ms_per_message"]["mean"],
+            "params": s0["description"].get("trainable_parameters"), "best_epoch": s0["description"].get("best_epoch"),
+            "hyper": s0["description"].get("params"), "confusion_seed0": s0["confusion_matrix"],
+        }
+    extra["epochs"], extra["history"] = training_epochs(record)
+    return {"fixture": fixture, "extra": extra}
 
 
-SOURCE_NAMES = ("word_tokenizer", "encode", "bpe_tokenizer", "train_bpe_merges", "naive_bayes", "cnn_lstm_net",
-                "fit", "obfuscate", "perturbations", "nb_explain", "cnn_trace")
+def to_js(data: dict) -> str:
+    """``presentation_data`` as the script ``spamdet/web/data.js``. ASCII only (non-ASCII characters such as "£"
+    become ``\\uXXXX`` escapes), so the file reads the same whatever encoding a browser guesses for it."""
+    def dump(obj):
+        return json.dumps(obj, ensure_ascii=True, separators=(",", ":"), allow_nan=False)
 
-
-def source(name: str) -> dict:
-    """The real source of one allow-listed function or class: file (relative to the project), first line, code."""
-    targets = _targets()
-    if name not in targets:
-        raise KeyError(f"Unknown code name {name!r}; choose from {', '.join(SOURCE_NAMES)}.")
-    obj = targets[name]
-    lines, start = inspect.getsourcelines(obj)
-    path = Path(inspect.getsourcefile(obj)).resolve()
-    try:
-        shown = path.relative_to(ROOT).as_posix()
-    except ValueError:
-        shown = path.name
-    return {"name": name, "file": shown, "start": start, "code": "".join(lines)}
+    return (f"// Generated by `spamdet explore --export` from run {data['fixture']['run_id']}. Do not edit.\n"
+            f"window.FIXTURE = {dump(data['fixture'])};\nwindow.EXTRA = {dump(data['extra'])};\n")
