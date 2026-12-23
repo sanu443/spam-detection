@@ -242,3 +242,24 @@ ul.pts.big { font-size:30px; line-height:1.42; }
 .obox form button { font:italic 20px var(--serif); color:var(--ink); background:none; border:1.5px solid var(--mute); border-radius:8px; padding:4px 18px; cursor:pointer; }
 .obox .err { min-height:1.4em; margin-top:10px; font-size:18px; color:var(--spam); }
 @media print { .pbar, #prog { display:none; } }
+
+/* pseudocode card (Algorithm 1) and the live frames' buttons */
+.bottom .obs.algo { flex:1.15; font-size:18px; line-height:1.3; }
+.algo .al { display:flex; align-items:baseline; gap:10px; padding:1px 6px 1px calc(6px + var(--ind) * 26px); border-radius:5px; }
+.algo .al .ln { font:15px var(--tt); color:var(--mute); width:16px; text-align:right; flex:none; margin-left:calc(var(--ind) * -26px); margin-right:calc(var(--ind) * 26px); }
+.algo .al .cm { margin-left:auto; font-style:italic; color:var(--mute); font-size:16px; white-space:nowrap; }
+.algo .al.on { background:color-mix(in srgb, var(--note) 20%, transparent); }
+.algo .katex { font-size:1em; }
+.ctrl button.dz { font-variant:normal; letter-spacing:0; border:1.4px solid var(--faint); border-radius:14px; padding:0 13px 1px; }
+.ctrl button.dz.sel { border-color:var(--note); color:var(--note); }
+
+/* visual review: text sizes that carry to the back of a room */
+.bottom .obs { font-size:21px; }
+.eqcol .where { font-size:18.5px; }
+.eqcol .lab, .bottom .obs .k { font-size:20px; }
+.bottom .obs.algo { font-size:19px; }
+table.bt { font-size:23px; }
+table.bt td, table.bt th { padding:10px 16px; }
+table.bt.info { font-size:24px; }
+table.bt.info td, table.bt.info th { padding:10px 24px; }
+ol.refs { font-size:24px; }

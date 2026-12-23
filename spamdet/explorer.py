@@ -1,5 +1,6 @@
 """The interactive presentation's web server (``spamdet explore``): the pages in ``spamdet/web/`` plus a JSON API
-over ``spamdet.explain``. Standard library only (``http.server``), so it runs offline with nothing extra installed.
+over ``spamdet.explain``, and ``/api/train``, which trains one of the run's models live and streams its epochs
+(server-sent events). Standard library only (``http.server``), so it runs offline with nothing extra installed.
 
 ``Explorer`` holds the loaded run (record, first-seed models on CPU, the dataset split when it's on disk) and
 answers each API call; ``make_server`` wires it to HTTP. ``export`` writes the snapshot ``spamdet/web/data.js``,
@@ -8,7 +9,11 @@ with which the presentation also opens by double-click, without this server.
 from __future__ import annotations
 
 import json
+import math
+import select
+import socket
 import threading
+import time
 import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -21,6 +26,7 @@ WEB = Path(__file__).parent / "web"
 DATA_JS = WEB / "data.js"
 ANALYSIS = Path(__file__).resolve().parents[1] / "paper" / "analysis.json"
 RUN_COMMAND = "uv run spamdet run configs/full.toml --report"
+DOWNLOAD_COMMAND = "uv run spamdet download"
 # Set here, not taken from ``mimetypes``: on Windows that reads the registry, which may map .js to text/plain.
 CONTENT_TYPES = {
     ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
@@ -40,7 +46,7 @@ class ApiError(Exception):
 class Explorer:
     """One loaded run. ``results``: a results.json, run folder or results folder (newest full run)."""
 
-    def __init__(self, results: str | Path = "results", device: str = "cpu"):
+    def __init__(self, results: str | Path = "results", device: str = "cpu", train_device: str = "auto"):
         from .reporting import latest_record_path, load_record
 
         path = Path(results)
@@ -51,6 +57,8 @@ class Explorer:
         self.record = load_record(path)
         self.record_path = self.record["path"]
         self.device = device
+        self.train_device = train_device  # for /api/train only; the loaded models stay on ``device``
+        self._training = threading.Lock()  # one live training at a time
         self._models = None
         self._splits = None
         self._lock = threading.Lock()
@@ -172,6 +180,83 @@ class Explorer:
               "network": network, "embedding": embedding, "obfuscate": obfuscate, "dataset": dataset,
               "game": game, "results": results}
 
+    # -------------------------------------------------- live training
+
+    def train(self, q, emit) -> None:
+        """Train one of the run's variants as ``runner.run_experiment`` does (same config, split, seed and
+        augmentation) and report it through ``emit(event)``: ``start``, one ``epoch`` per epoch of a CNN-LSTM,
+        then ``done`` with the test metrics at threshold 0.5; any failure is one ``error`` event. ``emit``
+        returns False once the listener is gone, which stops the training after the current epoch. The
+        trained model is thrown away: nothing is written to the results folder."""
+        if not self._training.acquire(blocking=False):
+            emit({"type": "error", "error": "A training run is already going. Wait for it to finish, then "
+                                            "start again."})
+            return
+        try:
+            self._train(q, emit)
+        except ApiError as e:
+            emit({"type": "error", "error": str(e)})
+        except Exception as e:  # noqa: BLE001 - shown in the page
+            traceback.print_exc()
+            emit({"type": "error", "error": f"Training failed: {type(e).__name__}: {e}"})
+        finally:
+            self._training.release()
+
+    def _train(self, q, emit) -> None:
+        from .environment import resolve_device
+        from .evaluation import threshold_metrics
+        from .runner import prepare_training
+
+        cfg = self.record["config"]
+        variants = {v["name"]: v for v in cfg["variants"] if v["name"] in self.record["variants"]}
+        name = str(q.get("variant") or ("cnn_lstm_word" if "cnn_lstm_word" in variants else next(iter(variants))))
+        if name not in variants:
+            raise ApiError(f"No variant named {name!r}; this run has {', '.join(variants)}.")
+        seed = _int(q, "seed", cfg["seeds"][0])
+        if not 0 <= seed < 2 ** 32:
+            raise ApiError("`seed` must be between 0 and 4294967295.")
+        splits = self.splits()
+        if splits is None:
+            raise ApiError(f"The dataset isn't at {cfg['dataset_path']}, so there is nothing to train on. "
+                           f"Run `{DOWNLOAD_COMMAND}`, then start again.", 503)
+        variant = variants[name]
+        deep = variant["kind"] == "cnn_lstm"
+        device = resolve_device(self.train_device) if deep else "cpu"
+        model, train = prepare_training(variant, seed, device, splits, cfg)
+        p = model.params
+        alive = emit({
+            "type": "start", "variant": name, "kind": variant["kind"], "device": device, "train": len(train),
+            "val": len(splits.val), "test": len(splits.test), "max_epochs": p["epochs"] if deep else None,
+            "patience": p["patience"] if deep else None, "batch_size": p["batch_size"] if deep else None,
+            "updates_per_epoch": math.ceil(len(train) / p["batch_size"]) if deep else None,
+        }) is not False
+        if not alive:
+            return
+        start = time.perf_counter()
+
+        def on_epoch(h):
+            nonlocal alive
+            alive = emit({"type": "epoch", "epoch": h["epoch"], "train_loss": h["train_loss"],
+                          "val_loss": h["val_loss"], "val_f1": h["val_f1"],
+                          "seconds": round(time.perf_counter() - start, 3)}) is not False
+            return alive
+
+        try:
+            model.fit(train, splits.val, on_epoch=on_epoch)
+            seconds = time.perf_counter() - start
+            if not alive:
+                return
+            metrics = threshold_metrics(splits.test.labels, model.predict_proba(splits.test.texts))
+            emit({"type": "done", "seconds": round(seconds, 3),
+                  "epochs_run": len(model.history) if deep else None,
+                  "best_epoch": model.best_epoch if deep else None, "test": metrics})
+        finally:
+            del model
+            if device == "cuda":
+                import torch
+
+                torch.cuda.empty_cache()
+
     # -------------------------------------------------- snapshot
 
     def presentation_data(self, analysis: dict | None = None) -> dict:
@@ -253,10 +338,45 @@ def make_server(explorer: Explorer, host: str = "127.0.0.1", port: int = 8600,
                 traceback.print_exc()
                 self._json(500, {"error": f"{type(e).__name__}: {e}"})
 
+        def _client_gone(self) -> bool:
+            """True once the browser closed the connection (it sends nothing more after its request)."""
+            try:
+                if not select.select([self.connection], [], [], 0)[0]:
+                    return False
+                return self.connection.recv(1, socket.MSG_PEEK) == b""
+            except (OSError, ValueError):
+                return True
+
+        def _train(self, query):
+            """Server-sent events: one ``data: <json>`` message per training event, flushed as it happens."""
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Connection", "close")
+            self.end_headers()
+            self.close_connection = True
+            if self.command == "HEAD":
+                return
+
+            def emit(event) -> bool:
+                if self._client_gone():
+                    return False
+                try:
+                    self.wfile.write(b"data: " + json.dumps(event).encode("ascii") + b"\n\n")
+                    self.wfile.flush()
+                except OSError:  # the listener left mid-write
+                    return False
+                return True
+
+            explorer.train(query, emit)
+
         def do_GET(self):
             url = urlparse(self.path)
             if url.path.startswith("/api/"):
                 query = {k: v[-1] for k, v in parse_qs(url.query, keep_blank_values=True).items()}
+                if url.path == "/api/train":
+                    return self._train(query)
                 return self._api(url.path[5:], query)
             target = static_file(web, url.path)
             if target is None:
@@ -330,4 +450,14 @@ def _warm(explorer: Explorer) -> None:
     try:
         explain.trace(explorer.models, "warm up")
     except Exception:  # noqa: BLE001 - the first request will report it
+        pass
+    try:  # and for /api/train: the split in memory, CUDA started (several seconds the first time)
+        from .environment import resolve_device
+
+        explorer.splits()
+        if resolve_device(explorer.train_device) == "cuda":
+            import torch
+
+            torch.zeros(1, device="cuda")
+    except Exception:  # noqa: BLE001 - the training request will report it
         pass

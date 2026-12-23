@@ -250,7 +250,6 @@ const FIGLIB = [
     const lw = 250, cw = 36, rh = 30, top = 56, K = sketch(lw + nd * cw + 200, top + n * rh + 20);
     K.path(`M${lw},${top - 12} q0,-12 12,-12 L${lw + nd / 2 * cw - 10},${top - 24} q10,0 10,-10 q0,10 10,10 L${lw + nd * cw - 12},${top - 24} q12,0 12,12`, { sw:1.6, c:T.mute, rough:.6 });
     K.text(lw + nd / 2 * cw, top - 42, `dimensions 1–${nd} of ${Hd}`, { fs:21, mute:true });
-    K.text(lw + nd * cw + 34, top - 14, 'cos', { fs:21, mute:true, a:'start' });
     rows.forEach((r, i) => { const y = top + i * rh, g = K.g({ cls:'hov er', data:{ i } });
       K.within(g, () => {
         K.text(lw - 16, y + 22, esc(toks[i].text), { a:'end', fs:Math.min(23, (lw - 24) / Math.max(1, toks[i].text.length) / .55), font:'tt', c:toks[i].known ? T.ink : C.spam });
@@ -259,10 +258,10 @@ const FIGLIB = [
       }); });
     K.rect(lw - 4, top - 4, nd * cw + 8, n * rh + 8, { c:C.emb, sw:2, rough:1 });
     put(x.fb, K.svg, false);
-    const o0 = `${n} rows $\\mathbf{e}_t$ (teal positive, pink negative); the ${s0} padding rows are zero. Hover a token: cosine similarity to the other rows.`;
+    const o0 = `${n} rows $\\mathbf{e}_t$ (teal positive, pink negative); the ${s0} padding rows are zero.`;
     x.note(md(o0), null, true);
     const norm = a => Math.sqrt(a.reduce((s, v) => s + v * v, 0)), cos = (a, b) => a.reduce((s, v, k) => s + v * b[k], 0) / (norm(a) * norm(b) + 1e-9);
-    const gs = [...K.svg.querySelectorAll('.er')];
+    const gs = [];   // no hover: a cosine over the 24 shown dimensions would suggest more than it measures
     gs.forEach(g => { const i = +g.dataset.i; g.onmouseenter = () => { let best = [-2, -1];
         gs.forEach((o, j) => { const c = cos(rows[i], rows[j]); o.querySelector('.cos').textContent = j === i ? '—' : c.toFixed(2); o.style.opacity = j === i ? 1 : .3 + .7 * Math.max(0, c); if (j !== i && c > best[0] && toks[j].text !== toks[i].text) best = [c, j]; });
         x.note(best[1] >= 0 ? `Nearest row to <span class="tt">${esc(toks[i].text)}</span> in this message: <span class="tt">${esc(toks[best[1]].text)}</span> (cosine ${best[0].toFixed(2)}, first ${nd} dimensions).` : md(o0)); };
@@ -344,12 +343,12 @@ const FIGLIB = [
       for (let k = 0; k < J; k++) { const cx = L + k * cw + cw / 2, on = k === t, vis = k <= upto, g = K.g({ cls:'hov lc', data:{ k }, op:vis ? 1 : .22 });
         K.within(g, () => { K.line(cx, 30, cx, 58, { c:C.lstm, sw:1.6, rough:.4 });
           K.rect(cx - bw / 2, 58, bw, 52, { c:C.lstm, fill:C.lstm, fs:on ? 'solid' : 'hachure', gap:6, sw:on ? 3 : 1.8 });
-          K.text(cx, 92, `t=${j0 + k + 1}`, { fs:Math.min(21, bw * .26), c:on ? T.bg : T.ink });
+          K.text(cx, 92, `step ${k + 1}`, { fs:Math.min(21, bw * .26), c:on ? T.bg : T.ink });
           K.text(cx - bw / 2 + 4, 134, esc(labs[k]), { fs:Math.min(20, cw * .4), font:'tt', rot:28, a:'start', c:T.mute }); });
         if (k < J - 1) K.arrow(cx + bw / 2 + 2, 84, cx + cw - bw / 2 - 4, 84, { sw:1.4, rough:.5, hl:9 }); }
       const ax = K.axes({ x:L, y:290, w:W, h:220, xmin:0, xmax:J, ymin:0, ymax:1, yt:[[0, '0'], [.5, '0.5'], [1, '1']] });
       K.line(L, ax.Y(.5), L + W, ax.Y(.5), { dash:[8, 7], c:T.mute, sw:1.3, rough:.3 }); K.text(L + W - 6, ax.Y(.5) - 12, 'decision threshold', { fs:20, a:'end', mute:true });
-      K.text(L - 84, ax.Y(.5) + 8, 'σ(wᵀh<tspan font-size="15" dy="6">t</tspan><tspan dy="-6">+b)</tspan>', { fs:22, font:'serif', rot:-90 });
+      K.text(L - 70, ax.Y(.5) + 8, 'P(spam) so far', { fs:22, rot:-90 });
       const pts = ys.slice(0, upto + 1).map((v, k) => [ax.X(k + .5), ax.Y(v)]);
       if (pts.length > 1) K.poly(pts, { sw:2.2, rough:.6 });
       pts.forEach(([px, py], k) => K.mark('circle', px, py, ys[k] >= .5 ? C.spam : C.ham, k === t ? 9 : 6));
@@ -378,13 +377,13 @@ const FIGLIB = [
     const { Cw } = D(), push = Cw.neuron_push, hT = Cw.lstm.hidden[Cw.lstm.hidden.length - 1], w = Cw.out_weight, b = Cw.out_bias, z = Cw.logit, p = Cw.prob;
     const order = push.map((v, i) => [v, i]).sort((a, c) => c[0] - a[0]), mx = Math.max(...push.map(Math.abs), .05);
     const K = sketch(1380, 470, 61), x0 = 40, bw = 11, y0 = 210, sc = 150 / mx;
-    K.text(x0 + 32 * bw, 18, `(a) contributions w<tspan font-size="15" dy="6">i</tspan><tspan dy="-6"> h</tspan><tspan font-size="15" dy="6">T,i</tspan><tspan dy="-6"> of the ${Nu} units, sorted</tspan>`, { fs:22, mute:true });
+    K.text(x0 + 32 * bw, 18, `(a) what each of the ${Nu} units adds to z, sorted`, { fs:22, mute:true });
     K.line(x0 - 6, y0, x0 + Nu * bw + 6, y0, { c:T.mute, sw:1.4, rough:.3 });
     order.forEach(([v, i], k) => { const g = K.g({ cls:'hov du', data:{ i } }), col = v >= 0 ? C.spam : C.ham;
       K.within(g, () => { const hh = Math.max(1.5, Math.abs(v) * sc); K.rect(x0 + k * bw + 1, v >= 0 ? y0 - hh : y0, bw - 2, hh, { c:col, fill:col, fs:'solid', sw:1, rough:.5 });
         K.crisp(x0 + k * bw, y0 - 160, bw, 320, 'transparent'); }); });
     const sp = push.reduce((a, c) => a + c, 0);
-    K.text(x0 + 32 * bw, 400, `Σ w<tspan font-size="15" dy="6">i</tspan><tspan dy="-6"> h</tspan><tspan font-size="15" dy="6">T,i</tspan><tspan dy="-6"> = ${sp.toFixed(2)},  b = ${b.toFixed(2)},  z = ${z.toFixed(2)}</tspan>`, { fs:24 });
+    K.text(x0 + 32 * bw, 400, `sum ${sp.toFixed(2)}  +  bias ${b < 0 ? '−' : ''}${Math.abs(b).toFixed(2)}  =  z = ${z.toFixed(2)}`, { fs:24 });
     const ax = K.axes({ x:870, y:50, w:440, h:300, xmin:-8, xmax:8, ymin:0, ymax:1, xt:[-8, -4, 0, 4, 8].map(v => [v, v]), yt:[[.5, '0.5'], [1, '1']], xl:'logit z', yl:'ŷ = σ(z)' });
     K.text(1090, 18, '(b) sigmoid', { fs:22, mute:true });
     K.line(ax.X(-8), ax.Y(.5), ax.X(8), ax.Y(.5), { dash:[8, 7], c:T.mute, sw:1.3, rough:.3 });
@@ -412,23 +411,20 @@ const FIGLIB = [
     const draw = () => {
       const Hs = V[mk].history, n = Hs.length, best = Hs.reduce((b, e, i) => e.val_loss < Hs[b].val_loss ? i : b, 0), K = sketch(1380, 440, 71), c = MK[mk].c;
       const mxL = Math.max(...Hs.flatMap(e => [e.train_loss, e.val_loss])) * 1.1;
-      const a = K.axes({ x:110, y:50, w:520, h:280, xmin:.5, xmax:Math.max(n, 5) + .5, ymin:0, ymax:mxL, xt:Hs.map(e => [e.epoch, e.epoch]), yt:[[mxL / 2, (mxL / 2).toFixed(2)], [mxL, mxL.toFixed(2)]], xl:'epoch', yl:'weighted BCE' });
-      K.text(370, -10, '(a) loss', { fs:22, mute:true });
-      const b = K.axes({ x:800, y:50, w:520, h:280, xmin:.5, xmax:Math.max(n, 5) + .5, ymin:.5, ymax:1, xt:Hs.map(e => [e.epoch, e.epoch]), yt:[[.5, '0.5'], [.75, '0.75'], [1, '1']], xl:'epoch', yl:'F₁ (validation)' });
-      K.text(1060, -10, '(b) validation F₁', { fs:22, mute:true });
-      [a, b].forEach((ax, i) => { const xb = ax.X(Hs[best].epoch), y0 = i ? b.Y(.5) : a.Y(0), y1 = i ? b.Y(1) : a.Y(mxL);
-        if (best < n - 1) K.rect(xb, y1, ax.X(Hs[n - 1].epoch) - xb + 10, y0 - y1, { c:'none', fill:T.mute, gap:12, fw:.7, sw:.1, op:.35 });
-        K.line(xb, y0, xb, y1, { c:C.out, sw:2, dash:[8, 6], rough:.4 }); });
-      K.text(a.X(Hs[best].epoch) + 8, 34, `best epoch ${Hs[best].epoch}: weights restored`, { a:'start', fs:20, c:C.out });
+      const a = K.axes({ x:330, y:50, w:720, h:280, xmin:.5, xmax:Math.max(n, 5) + .5, ymin:0, ymax:mxL, xt:Hs.map(e => [e.epoch, e.epoch]), yt:[[mxL / 2, (mxL / 2).toFixed(2)], [mxL, mxL.toFixed(2)]], xl:'epoch', yl:'weighted loss' });
+      const xb = a.X(Hs[best].epoch);
+      if (best < n - 1) K.rect(xb, a.Y(mxL), a.X(Hs[n - 1].epoch) - xb + 10, a.Y(0) - a.Y(mxL), { c:'none', fill:T.mute, gap:12, fw:.7, sw:.1, op:.35 });
+      K.line(xb, a.Y(0), xb, a.Y(mxL), { c:C.out, sw:2, dash:[8, 6], rough:.4 });
+      K.text(xb + 10, 34, `best epoch ${Hs[best].epoch}: these weights are kept`, { a:'start', fs:21, c:C.out });
+      if (best < n - 1) K.text((xb + a.X(Hs[n - 1].epoch)) / 2 + 5, a.Y(mxL * .62), 'discarded', { fs:20, mute:true });
       const P = (ax, key) => Hs.map(e => [ax.X(e.epoch), ax.Y(e[key])]);
       K.poly(P(a, 'train_loss'), { c, sw:2.2, dash:[9, 7], rough:.5 }); P(a, 'train_loss').forEach(([px, py]) => K.mark('circle', px, py, T.bg, 5, { c }));
       K.poly(P(a, 'val_loss'), { c, sw:2.6, rough:.5 }); P(a, 'val_loss').forEach(([px, py]) => K.mark('circle', px, py, c, 6));
-      K.poly(P(b, 'val_f1'), { c, sw:2.6, rough:.5 }); P(b, 'val_f1').forEach(([px, py]) => K.mark('circle', px, py, c, 6));
-      K.line(500, 430, 540, 430, { c, sw:2.2, dash:[9, 7], rough:.3 }); K.text(552, 437, 'training', { a:'start', fs:21 });
-      K.line(700, 430, 740, 430, { c, sw:2.6, rough:.3 }); K.text(752, 437, 'validation', { a:'start', fs:21 });
+      K.line(1110, 150, 1150, 150, { c, sw:2.2, dash:[9, 7], rough:.3 }); K.text(1162, 157, 'training', { a:'start', fs:21 });
+      K.line(1110, 190, 1150, 190, { c, sw:2.6, rough:.3 }); K.text(1162, 197, 'validation', { a:'start', fs:21 });
       put(x.fb, K.svg);
       const e = Hs[best];
-      x.note(`${MK[mk].name}, first seed: minimum validation loss at epoch ${e.epoch} (${e.val_loss.toFixed(3)}, F₁ ${e.val_f1.toFixed(3)}); training stopped after epoch ${Hs[n - 1].epoch}. Mean training time ${X.variants[mk].train_s.toFixed(1)} s per run.`,
+      x.note(`${MK[mk].name}, first seed: minimum validation loss at epoch ${e.epoch} (${e.val_loss.toFixed(3)}); training stopped after epoch ${Hs[n - 1].epoch}. The training loss is averaged over the epoch with dropout on, so it starts higher. Mean training time ${X.variants[mk].train_s.toFixed(1)} s per run.`,
         { svg:K.svg }, true);
     };
     const sel = h('select'); MODELS.slice(1).forEach(m => sel.append(new Option(m.name, m.k, false, m.k === mk)));
@@ -455,7 +451,7 @@ const FIGLIB = [
     put(x.fb, K.svg, false);
     const o0 = `The ${fs.length} largest of ${Nb.features.length} active features; the log-odds sum to ${Nb.logit.toFixed(2)}` + (Nb.unknown.length ? `. ${Nb.unknown.length} token${Nb.unknown.length > 1 ? 's are' : ' is'} outside the TF-IDF vocabulary and contribute${Nb.unknown.length > 1 ? '' : 's'} nothing (<span class="tt">${esc(Nb.unknown.join(', '))}</span>).` : '.');
     x.note(o0, null, true);
-    K.svg.querySelectorAll('.nr').forEach(g => { const r = rows[+g.dataset.i]; g.onmouseenter = () => x.note(r.prior ? `Log prior ratio β₀ = ${Nb.prior_logit.toFixed(2)}, from the 12.5 % spam share of the training split.` : `<span class="tt">${esc(r.feature)}</span>: tf-idf ${r.tfidf.toFixed(2)} × log-ratio ${r.weight.toFixed(2)} = ${r.contribution.toFixed(2)}; θ<sub>spam</sub>/θ<sub>ham</sub> = ${(r.p_spam / r.p_ham).toFixed(r.p_spam > r.p_ham ? 0 : 3)}.`); g.onmouseleave = () => x.note(o0, null, true); });
+    K.svg.querySelectorAll('.nr').forEach(g => { const r = rows[+g.dataset.i]; g.onmouseenter = () => x.note(r.prior ? `Log prior ratio β₀ = ${Nb.prior_logit.toFixed(2)}, from the ${(DS.splits.train.spam_ratio * 100).toFixed(1)} % spam share of the training split.` : `<span class="tt">${esc(r.feature)}</span>: tf-idf ${r.tfidf.toFixed(2)} × log-ratio ${r.weight.toFixed(2)} = ${r.contribution.toFixed(2)}; θ<sub>spam</sub>/θ<sub>ham</sub> = ${(r.p_spam / r.p_ham).toFixed(r.p_spam > r.p_ham ? 0 : 3)}.`); g.onmouseleave = () => x.note(o0, null, true); });
   }},
 { id:'disguise', title:'Disguised words and sub-words', at:'tokens',
   lead:['<b>Disguise</b> (extension 1): five perturbations, namely swapped letters, leetspeak (<span class="tt">FR33</span>), separators (<span class="tt">c.l.a.i.m</span>), dropped vowels and look-alike letters (homoglyphs).',
@@ -544,7 +540,7 @@ const FIGLIB = [
     const wrap = h('div'); wrap.style.cssText = 'display:flex;flex-direction:column;align-items:center;justify-content:center;width:100%'; tb.style.margin = '0'; wrap.append(tb);
     wrap.append(h('div', 'tnote', 'Best value per column in bold. Inference: mean time per message for one batch over the test split.')); x.fb.append(wrap);
     const fN = k => metric(k, .5).f1.mean;
-    const notes = [`Naive Bayes ${V.naive_bayes.metrics.f1.mean.toFixed(3)} and sub-words with disguised training ${V.cnn_lstm_bpe_aug.metrics.f1.mean.toFixed(3)} are tied on clean text; both CNN-LSTMs without augmentation trail at 0.87.`,
+    const notes = [`Naive Bayes ${V.naive_bayes.metrics.f1.mean.toFixed(3)} and sub-words with disguised training ${V.cnn_lstm_bpe_aug.metrics.f1.mean.toFixed(3)} are tied on clean text; both CNN-LSTMs without augmentation trail at ${V.cnn_lstm_word.metrics.f1.mean.toFixed(2)}.`,
       'Naive Bayes loses least under perturbation; the plain sub-word network loses most.',
       `Sub-words alone: precision ${metric('cnn_lstm_bpe', .5).precision.mean.toFixed(2)}. Most of its alarms at 50 % are perturbed ham.`,
       'Recall at 50 % is highest for the sub-word network with disguised training.',
@@ -593,7 +589,7 @@ function overviewFigure(x) {
   K.text(60, y + bh / 2 + 8, 'message', { fs:22, font:'serif', it:true });
   K.arrow(110, y + bh / 2, xs[0] - 6, y + bh / 2, { sw:2, rough:.6 });
   st.forEach(([go, nm, sub, sh, c], i) => { const g = K.g({ cls:'hov', data:{ go } });
-    K.within(g, () => { K.rect(xs[i], y, bw, bh, { c, fill:c, gap:8, fw:1, sw:2.2 }); K.text(xs[i] + bw / 2, y + 34, nm, { fs:24 }); K.text(xs[i] + bw / 2, y + 62, sub, { fs:18, mute:true }); });
+    K.within(g, () => { K.rect(xs[i], y, bw, bh, { c, sw:2.4 }); K.text(xs[i] + bw / 2, y + 34, nm, { fs:24, c }); K.text(xs[i] + bw / 2, y + 62, sub, { fs:19 }); });
     K.text(xs[i] + bw / 2, y + bh + 30, sh, { fs:19, font:'tt' });
     if (i) K.arrow(xs[i - 1] + bw + 4, y + bh / 2, xs[i] - 6, y + bh / 2, { sw:2, rough:.6 }); });
   K.arrow(xs[5] + bw + 4, y + bh / 2, xs[5] + bw + 38, y + bh / 2, { sw:2, rough:.6 });
@@ -624,8 +620,8 @@ function overviewFigure(x) {
   K.text(60, ny + 40, 'message', { fs:22, font:'serif', it:true }); K.text(60, ny - 4, 'baseline', { fs:18, mute:true });
   K.arrow(110, ny + 32, xs[1] - 6, ny + 32, { sw:2, rough:.6 });
   const wb = 2 * bw + gap;
-  K.within(g, () => { K.rect(xs[1], ny, wb, 64, { c:C.tok, fill:C.tok, gap:8, fw:1, sw:2 }); K.text(xs[1] + wb / 2, ny + 28, 'count words and word pairs', { fs:21 }); K.text(xs[1] + wb / 2, ny + 52, 'weighted by rarity', { fs:17, mute:true });
-    K.rect(xs[3], ny, wb, 64, { c:C.nb, fill:C.nb, gap:8, fw:1, sw:2 }); K.text(xs[3] + wb / 2, ny + 28, 'add up the evidence per feature', { fs:21 }); K.text(xs[3] + wb / 2, ny + 52, 'features independent given the class', { fs:17, mute:true }); });
+  K.within(g, () => { K.rect(xs[1], ny, wb, 64, { c:C.tok, sw:2.2 }); K.text(xs[1] + wb / 2, ny + 28, 'count words and word pairs', { fs:21 }); K.text(xs[1] + wb / 2, ny + 52, 'weighted by rarity', { fs:18 });
+    K.rect(xs[3], ny, wb, 64, { c:C.nb, sw:2.2 }); K.text(xs[3] + wb / 2, ny + 28, 'add up the evidence per feature', { fs:21 }); K.text(xs[3] + wb / 2, ny + 52, 'features independent given the class', { fs:18 }); });
   K.arrow(xs[1] + wb + 4, ny + 32, xs[3] - 6, ny + 32, { sw:2, rough:.6 }); K.arrow(xs[3] + wb + 4, ny + 32, xs[5] + 30, ny + 32, { sw:2, rough:.6 });
   K.text(xs[5] + 40, ny + 42, `ŷ<tspan font-size="17" dy="7">NB</tspan><tspan dy="-7"> = ${pct(P.nb.prob)}</tspan>`, { a:'start', fs:26, font:'serif', c:P.nb.prob >= .5 ? C.spam : C.ham });
   put(x.fb, K.svg, false);
@@ -751,7 +747,7 @@ function loopFigure(x) {
   const o0 = `One epoch = ${perEpoch(nTrain)} weight updates on ${nf(nTrain)} messages (${perEpoch(nAug)} with the disguised copies, ${nf(nAug)} messages), then one look at the validation split.`;
   x.note(o0, null, true);
   [...gs, [vg, `End of the epoch: loss on the ${nVal} validation messages with dropout off and no update. A new minimum saves a copy of the weights; ${hyper.patience} epochs without one end training and restore that copy.`]]
-    .forEach(([g, tip]) => { g.onmouseenter = () => x.note(tip); g.onmouseleave = () => x.note(o0); });
+    .forEach(([g, tip], i) => { g.onmouseenter = () => { x.note(tip); x.hl([1, 1, 2, 3, 4, 5][i]); }; g.onmouseleave = () => { x.note(o0); x.hl(-1); }; });
 }
 
 function epochsFigure(x) {
@@ -766,7 +762,7 @@ function epochsFigure(x) {
       K.rect(X0(0), yy - 8, X0(best) - X0(0), 16, { c, fill:c, gap:5, sw:1.4, rough:.5 });
       K.rect(X0(best), yy - 8, X0(run) - X0(best), 16, { c, sw:1.4, rough:.5, dash:[5, 5] });
       K.mark('circle', X0(best), yy, c, 7);
-      K.text(X0(run) + 12, yy + 7, `seed ${s}: ${run} epochs, best ${best}`, { a:'start', fs:17, mute:true });
+      K.text(X0(run) + 12, yy + 7, `kept ${best} of ${run}`, { a:'start', fs:18, mute:true });
     });
     y += 3 * rowH + gap;
   });
@@ -786,6 +782,117 @@ function epochsFigure(x) {
 // =====================================================================================================
 // round 14: the frames
 // =====================================================================================================
+
+// =====================================================================================================
+// live frames: the page calls the project's real code through the server (`spamdet explore`) while the audience
+// watches; opened from disk they show the stored values of the same quantities instead
+// =====================================================================================================
+const shortName = m => m.name.replace('CNN-LSTM, ', '');
+const jget = (url, body) => fetch(url, body ? { method:'POST', headers:{ 'Content-Type':'application/json' }, body:JSON.stringify(body) } : undefined)
+  .then(r => r.json()).then(j => { if (j.error) throw new Error(j.error); return j; });
+const HOWLIVE = 'Start the page with <span class="tt">uv run spamdet explore</span> to run this live.';
+
+// one message, four models: optionally disguised by the project's obfuscation function, scored by the trained models
+function compareFigure(x) {
+  const st = x.state.cmp || (x.state.cmp = {});
+  const base = fix(F.presets[msg].text);
+  if (st.base !== base) Object.assign(st, { base, text:base, strength:0, ms:null, err:null, busy:false,
+    probs:Object.fromEntries(MODELS.map(m => [m.k, F.presets[msg].predict[m.k][0]])) });
+  const btns = [];
+  const draw = () => {
+    const K = sketch(1400, 420, 83), x0 = 480, w = 700, words = st.text.split(/\s+/), lines = [''];
+    words.forEach(wd => { const cand = (lines[lines.length - 1] + ' ' + wd).trim(); if (tw(cand, 25) > 1210 && lines.length < 2) lines.push(wd); else lines[lines.length - 1] = cand; });
+    if (tw(lines[lines.length - 1], 25) > 1210) { let t = lines[lines.length - 1]; while (tw(t + ' …', 25) > 1210) t = t.slice(0, -1); lines[lines.length - 1] = t + ' …'; }
+    K.rect(70, 4, 1260, 92, { c:T.mute, sw:1.4, rough:.6 });
+    lines.forEach((ln, i) => K.text(96, (lines.length === 1 ? 59 : 41) + i * 34, esc(ln), { a:'start', fs:25, font:'tt' }));
+    const top = 128, rowH = 62;
+    K.line(x0 + w / 2, top - 6, x0 + w / 2, top + 4 * rowH + 4, { c:T.mute, sw:1.5, dash:[7, 6], rough:.3 });
+    K.text(x0 + w / 2, top + 4 * rowH + 30, 'decision threshold 0.5', { fs:19, mute:true });
+    K.text(x0, top + 4 * rowH + 30, '0', { fs:19, mute:true }); K.text(x0 + w, top + 4 * rowH + 30, '1', { fs:19, mute:true });
+    MODELS.forEach((m, i) => { const y = top + i * rowH, pr = st.probs[m.k], c = pr >= .5 ? C.spam : C.ham;
+      K.text(x0 - 22, y + 33, shortName(m), { a:'end', fs:23, c:m.c });
+      K.line(x0, y + 46, x0 + w, y + 46, { c:T.faint, sw:1.2, rough:.3 });
+      K.rect(x0, y + 8, Math.max(3, pr * w), 36, { c, fill:c, gap:6, sw:1.8 });
+      K.text(x0 + w + 20, y + 34, pct(pr), { a:'start', fs:23, c });
+      K.text(1392, y + 34, pr >= .5 ? 'spam' : 'legitimate', { a:'end', fs:21, mute:true }); });
+    put(x.fb, K.svg);
+    btns.forEach(([b, sv]) => { b.disabled = !LIVE || st.busy; b.classList.toggle('sel', sv === st.strength); });
+    const flagged = MODELS.filter(m => st.probs[m.k] >= .5).length;
+    x.note(st.err ? esc(st.err) : (st.ms != null
+      ? `Scored just now by the trained models in ${Math.round(st.ms)} ms${st.strength ? `, after the project's obfuscation function disguised ${st.strength * 100} % of the words` : ''}: ${flagged} of 4 models flag it.`
+      : `${flagged} of 4 models flag this message (stored scores). ` + (LIVE ? 'Choose a share of words to disguise: the text is rewritten and scored again, live.' : HOWLIVE)), null, true);
+  };
+  const run = sv => { if (!LIVE || st.busy) return; st.busy = true; st.err = null; draw();
+    const t0 = performance.now();
+    (sv ? jget(`api/obfuscate?strength=${sv}&seed=0&text=${encodeURIComponent(st.base)}`).then(j => j.text) : Promise.resolve(st.base))
+      .then(text => jget('api/predict', { texts:[text] }).then(pr => { Object.assign(st, { text, strength:sv, ms:performance.now() - t0, probs:Object.fromEntries(MODELS.map(m => [m.k, pr[m.k][0]])) }); }))
+      .catch(e => { st.err = e.message || 'The server did not answer.'; })
+      .then(() => { st.busy = false; if (st.redraw) st.redraw(); }); };
+  x.ctl.append(h('span', 'lab', 'words disguised'));
+  [0, .3, .5, .75].forEach(sv => { const b = h('button', 'dz', sv * 100 + ' %'); b.onclick = () => { run(sv); b.blur(); }; btns.push([b, sv]); x.ctl.append(b); });
+  st.redraw = draw; draw();
+}
+
+// train the network now: every point is an epoch reported by the real training loop, then Naive Bayes on the same data
+function liveTrainFigure(x) {
+  const st = x.state.lt || (x.state.lt = { k:'cnn_lstm_word', ep:[], info:null, done:null, nb:null, running:false, err:null });
+  let btn, sel;
+  const draw = () => {
+    const live = st.running || st.ep.length > 0, m = MK[st.k], c = m.c;
+    const stored = ((X.history || {})[st.k] || [{}])[0].history || V[st.k].history, Hs = live ? st.ep : stored;
+    const K = sketch(1400, 420, 91), nmax = Math.max(7, Hs.length), mxL = Math.max(.7, ...Hs.flatMap(e => [e.train_loss, e.val_loss])) * 1.08;
+    const a = K.axes({ x:100, y:36, w:600, h:290, xmin:.5, xmax:nmax + .5, ymin:0, ymax:mxL, xt:Array.from({ length:nmax }, (_, i) => [i + 1, i + 1]),
+      yt:[[mxL / 2, (mxL / 2).toFixed(2)], [mxL, mxL.toFixed(2)]], xl:'epoch', yl:'weighted loss' });
+    const P = key => Hs.map(e => [a.X(e.epoch), a.Y(e[key])]), op = live ? 1 : .4;
+    if (Hs.length > 1) { K.poly(P('train_loss'), { c, sw:2.2, dash:[9, 7], rough:.5, op }); K.poly(P('val_loss'), { c, sw:2.6, rough:.5, op }); }
+    P('train_loss').forEach(([px, py]) => K.mark('circle', px, py, T.bg, 5, { c, op })); P('val_loss').forEach(([px, py]) => K.mark('circle', px, py, c, 6, { op }));
+    const bestE = live ? (st.done && st.done.best_epoch) : stored.reduce((b, e) => e.val_loss < b.val_loss ? e : b, stored[0]).epoch;
+    if (bestE) { K.line(a.X(bestE), a.Y(0), a.X(bestE), a.Y(mxL), { c:C.out, sw:2, dash:[8, 6], rough:.4, op }); K.text(a.X(bestE) + 8, 24, `best epoch ${bestE}`, { a:'start', fs:20, c:C.out }); }
+    K.line(250, 410, 290, 410, { c, sw:2.2, dash:[9, 7], rough:.3 }); K.text(300, 417, 'training', { a:'start', fs:20 });
+    K.line(430, 410, 470, 410, { c, sw:2.6, rough:.3 }); K.text(480, 417, 'validation', { a:'start', fs:20 });
+    if (!live) K.text(400, 150, 'stored run, first seed', { fs:21, mute:true });
+    // the comparison: this run against the stored one
+    const E0 = ((X.epochs || {})[st.k] || [])[0] || {}, NB0 = ((X.seeds || {}).naive_bayes || [])[0] || {}, d = st.done, nb = st.nb, f2 = v => v == null ? '—' : v.toFixed(3), sec = v => v == null ? '—' : v.toFixed(2) + ' s';
+    const rows = [
+      ['epochs run', live ? (d ? d.epochs_run : st.ep.length + ' …') : '—', E0.epochs_run ?? stored.length],
+      ['kept epoch', d ? d.best_epoch : '—', E0.best_epoch ?? bestE],
+      ['training time', sec(d && d.seconds), sec(E0.train_s ?? X.variants[st.k].train_s)],
+      ['test F₁', f2(d && d.test.f1), f2(E0.test_f1 ?? V[st.k].metrics.f1.mean)],
+      ['Naive Bayes: time', sec(nb && nb.seconds), sec(NB0.train_s ?? X.variants.naive_bayes.train_s)],
+      ['Naive Bayes: test F₁', f2(nb && nb.test.f1), f2(NB0.test_f1 ?? V.naive_bayes.metrics.f1.mean)]];
+    const tx = 810, c1 = 1150, c2 = 1340;
+    K.text(c1, 40, 'live, now', { a:'end', fs:22, c:T.note }); K.text(c2, 40, 'stored run', { a:'end', fs:22, mute:true });
+    K.line(tx, 54, c2 + 10, 54, { c:T.mute, sw:1.3, rough:.4 });
+    rows.forEach(([lab, lv, sv], i) => { const y = 92 + i * 44 + (i > 3 ? 14 : 0);
+      K.text(tx, y, lab, { a:'start', fs:22 }); K.text(c1, y, lv, { a:'end', fs:23, c:lv === '—' ? T.mute : T.note }); K.text(c2, y, sv, { a:'end', fs:22, mute:true }); });
+    K.line(tx, 92 + 3 * 44 + 22, c2 + 10, 92 + 3 * 44 + 22, { c:T.faint, sw:1.2, rough:.4 });
+    K.text(c2 + 10, 392, live && st.info ? `same seed as the stored run; now on ${st.info.device === 'cuda' ? 'the GPU' : 'the CPU'}` : 'stored run: first of the three seeds', { a:'end', fs:18, mute:true });
+    put(x.fb, K.svg);
+    if (btn) { btn.disabled = !LIVE || st.running; btn.textContent = st.running ? 'training…' : 'train now'; } if (sel) sel.disabled = st.running;
+    const I = st.info;
+    x.note(st.err ? esc(st.err) : st.running && !d ? `Training ${shortName(m)} on ${I ? nf(I.train) : nf(nTrain)} messages: epoch ${st.ep.length + 1} of at most ${hyper.epochs}` + (I && I.updates_per_epoch ? `, ${I.updates_per_epoch} weight updates each.` : '.')
+      : d ? `Trained in front of you in ${d.seconds.toFixed(1)} s: stopped after ${d.epochs_run} epochs and kept epoch ${d.best_epoch}.` + (nb ? ` Naive Bayes, on the same data: ${nb.seconds.toFixed(2)} s.` : ' Now Naive Bayes on the same data…')
+      : 'The curve is the stored first-seed run. ' + (LIVE ? '<b>Train now</b> runs the same training code again and draws each epoch as it finishes.' : HOWLIVE), null, true);
+  };
+  const again = () => { if (st.redraw) st.redraw(); };
+  const stream = (variant, on, fail) => { const es = new EventSource(`api/train?variant=${variant}&seed=0`); let closed = false;
+    const end = () => { closed = true; es.close(); };
+    es.onmessage = ev => { const j = JSON.parse(ev.data); if (j.type === 'error') { end(); fail(j.error); } else on(j, end); };
+    es.onerror = () => { if (!closed) { end(); fail('The connection to the server was lost.'); } }; };
+  const start = () => { if (!LIVE || st.running) return;
+    Object.assign(st, { ep:[], info:null, done:null, nb:null, err:null, running:true }); again();
+    const fail = e => { st.err = e; st.running = false; again(); };
+    stream(st.k, (j, end) => { if (j.type === 'start') st.info = j; else if (j.type === 'epoch') st.ep.push(j);
+      else if (j.type === 'done') { end(); st.done = j;
+        stream('naive_bayes', (n, endNb) => { if (n.type === 'done') { endNb(); st.nb = n; st.running = false; again(); } }, fail); }
+      again(); }, fail); };
+  sel = h('select'); MODELS.slice(1).forEach(mm => sel.append(new Option(mm.name, mm.k, false, mm.k === st.k)));
+  sel.onchange = () => { Object.assign(st, { k:sel.value, ep:[], info:null, done:null, nb:null, err:null }); sel.blur(); again(); };
+  btn = h('button', null, 'train now'); btn.onclick = () => { start(); btn.blur(); };
+  x.ctl.append(h('span', 'lab', 'model'), sel, btn);
+  st.redraw = draw; draw();
+}
+
 const R = String.raw;
 const SECS = ['Overview', 'Data', 'Network', 'Training', 'Baseline', 'Robustness', 'Results', 'Appendix'];
 const SECDESC = { Overview:'from a message to a probability', Data:'the task; training, validation and test data', Network:'tokens, embedding, convolution, pooling, LSTM, output',
@@ -815,13 +922,13 @@ const SLIDES = [
     where:'$\\theta^{(e)}$: weights after epoch $e$, learned from $D_{\\text{train}}$ only; the three sets share no message.' } },
 { id:'tokens', sec:'Network', title:'Tokens', at:'tokens', ex:true,
   pts:['A network computes with numbers: the text is cut into <b>tokens</b>, and each token becomes an integer id from a fixed <b>vocabulary</b>.',
-    `Words outside the ${nf(VOCAB.word)} most frequent share the id <b>unknown</b>; every message is <b>padded</b> to $T = ${Tlen}$ positions.`],
+    `The ${nf(VOCAB.word - 2)} most frequent training words get an id; all others share the id <b>unknown</b>. Every message is <b>padded</b> on the left, or cut, to $T = ${Tlen}$ positions.`],
   fig:'tokens',
   eq:{ tex:R`\mathbf{x} = (\underbrace{0, \dots, 0}_{\text{padding}},\; ${cls('tok', R`x_s, \dots, x_T`)}), \qquad x_t \in \{0, 1, \dots, ${VOCAB.word - 1}\}`,
     where:'id 0 is padding, id 1 an unknown word.' } },
 { id:'embed', sec:'Network', title:'Embedding', at:'embed', ex:true,
   pts:[`Ids are arbitrary labels. An <b>embedding</b> gives every id a learned vector in $\\mathbb{R}^{${Hd}}$.`,
-    'It is trained with the classifier, so words that play the same role (<span class="tt">prize</span>, <span class="tt">cash</span>) end up close together.'],
+    'The table starts random and is trained only by the classification loss: its vectors carry whatever helps to separate spam from legitimate messages.'],
   fig:'embed',
   eq:{ tex:R`${cls('emb', R`\mathbf{e}_t`)} = ${cls('emb', 'E')}\,[\,${cls('tok', 'x_t')}\,], \qquad ${cls('emb', 'E')} \in \mathbb{R}^{${VOCAB.word} \times ${Hd}}`,
     where:'$x_t$: id at position $t$; $\\mathbf{e}_t$: its row of the table $E$.' } },
@@ -829,16 +936,16 @@ const SLIDES = [
   pts:['The evidence for spam is often <b>local</b>: short phrases such as <span class="tt">you have won</span> or <span class="tt">call now</span>.',
     `A <b>convolution</b> slides one learned filter over every window of ${Ks} word vectors: a soft phrase detector [2]. The network learns ${Nf} such filters.`],
   fig:'conv',
-  eq:{ tex:R`${cls('conv', R`c^{(k)}_t`)} = \max\Big(0,\; \sum_{\tau=-2}^{2} ${cls('conv', R`W^{(k)}_{\tau}`)} \cdot ${cls('emb', R`\mathbf{e}_{t+\tau}`)} + b^{(k)}\Big)`,
-    where:'$W^{(k)}$: filter $k$, the same at every position $t$; $b^{(k)}$: its bias.' } },
+  eq:{ tex:R`${cls('conv', R`c^{(k)}_t`)} = \max\Big(0,\; \sum_{\tau=-${(Ks - 1) / 2}}^{${(Ks - 1) / 2}} ${cls('conv', R`W^{(k)}_{\tau}`)} \cdot ${cls('emb', R`\mathbf{e}_{t+\tau}`)} + b^{(k)}\Big)`,
+    where:'$W^{(k)}$: filter $k$, the same at every position $t$; $b^{(k)}$: its bias; $\\mathbf{e}_t = \\mathbf{0}$ outside the message.' } },
 { id:'pool', sec:'Network', title:'Max-pooling', at:'pool', ex:true,
   pts:['Of every two neighbouring positions, keep the <b>stronger</b> response of each filter.',
-    `The sequence halves (${Tlen} → ${Jlen}), and a phrase may shift by one word without changing the features.`],
+    `The sequence shrinks from ${Tlen} to ${Jlen} steps, and a small shift of a phrase inside a window does not change the features.`],
   fig:'pool',
   eq:{ tex:R`${cls('pool', R`m^{(k)}_j`)} = \max\big(${cls('conv', R`c^{(k)}_{2j-1}`)},\; ${cls('conv', R`c^{(k)}_{2j}`)}\big), \qquad j = 1, \dots, ${Jlen}`, where:null } },
 { id:'lstm', sec:'Network', title:'Reading in order: LSTM', at:'lstm', ex:true,
   pts:['A <b>recurrent</b> layer reads the sequence in order and keeps a state $\\mathbf{h}_t$: a summary of everything read so far.',
-    'The <b>LSTM</b> [3] protects that state with <b>gates</b>, so early evidence is not forgotten. The curve shows $P(\\text{spam})$ if the message ended at step $t$.'],
+    'The <b>LSTM</b> [3] protects that state with <b>gates</b>, so early evidence is not forgotten. The curve applies the output layer to every state $\\mathbf{h}_t$: a running estimate of $P(\\text{spam})$.'],
   fig:'lstm',
   eq:{ tex:R`${cls('lstm', R`\mathbf{c}_t`)} = ${cls('lstm', R`\mathbf{f}_t`)} \odot \mathbf{c}_{t-1} + ${cls('lstm', R`\mathbf{i}_t`)} \odot ${cls('lstm', R`\tilde{\mathbf{c}}_t`)}, \qquad ${cls('lstm', R`\mathbf{h}_t`)} = ${cls('lstm', R`\mathbf{o}_t`)} \odot \tanh(\mathbf{c}_t)`,
     where:'$\\mathbf{f}_t, \\mathbf{i}_t, \\mathbf{o}_t \\in (0,1)$: forget, input and output gates; $\\tilde{\\mathbf{c}}_t$: the new candidate content.' } },
@@ -851,33 +958,49 @@ const SLIDES = [
   pts:[`<b>Loss</b>: the cross-entropy between prediction and label; spam counts $\\alpha \\approx ${posW.toFixed(1)}$ times, to offset the imbalance.`,
     `<b>Mini-batch gradient descent</b>: for ${hyper.batch_size} messages at a time, <b>backpropagation</b> computes the gradient of every weight and <b>Adam</b> [4] takes a small step against it.`],
   fig:loopFigure,
+  algo:{ title:'Algorithm 1 · one training run', lines:[
+    [0, R`\textbf{for } e = 1, \dots, ${hyper.epochs} \textbf{ do}`, 'one epoch'],
+    [1, R`\text{shuffle } D_{\text{train}};\ \textbf{for each } \text{mini-batch } B \text{ of } ${hyper.batch_size} \textbf{ do}`, ''],
+    [2, R`\hat{\mathbf y} \leftarrow f_\theta(B)`, 'forward pass'],
+    [2, R`\mathbf g \leftarrow \nabla_\theta\, \mathcal{L}(\hat{\mathbf y}, \mathbf y)`, 'backpropagation'],
+    [2, R`\theta \leftarrow \mathrm{Adam}(\theta, \mathbf g)`, 'update'],
+    [1, R`\textbf{if } \mathcal{L}(\theta;\, D_{\text{val}}) \text{ has not improved for } ${hyper.patience} \text{ epochs } \textbf{then stop}`, ''],
+    [0, R`\textbf{return } \theta \text{ with the lowest validation loss}`, '']] },
   eq:{ title:'Loss and update', tex:R`\begin{gathered} \mathcal{L} = -\frac{1}{N} \sum_{i=1}^{N} \Big[\, \alpha\, y_i \log ${cls('out', R`\hat y_i`)} + (1 - y_i) \log\big(1 - ${cls('out', R`\hat y_i`)}\big) \Big] \\ \theta \leftarrow \theta - ${cls('lstm', R`\eta`)}\, \frac{\hat{\mathbf{m}}}{\sqrt{\hat{\mathbf{v}}} + \epsilon} \end{gathered}`,
     where:'$y_i$: label (1 for spam); $\\eta = 10^{-3}$: learning rate; $\\hat{\\mathbf m}, \\hat{\\mathbf v}$: Adam\'s running averages of the gradient and of its square.' } },
 { id:'training', sec:'Training', title:'Epochs and early stopping', at:'all',
   pts:[`An <b>epoch</b> is one full pass over the training data: ${perEpoch(nTrain)} weight updates.`,
-    'The training loss (dashed) keeps falling. The validation loss (solid) turns upward once the network starts to memorise: <b>overfitting</b>.',
+    'The training loss (dashed) keeps falling. The validation loss (solid) stops improving once the network starts to memorise: <b>overfitting</b>.',
     `<b>Early stopping</b>: wait ${hyper.patience} more epochs after the best validation loss, then restore those weights.`],
   fig:'training' },
 { id:'epochs', sec:'Training', title:'How many epochs did each run need?', at:'all',
   pts:[`Each run may use ${hyper.epochs} epochs. All of them stopped after ${runRange(1)[0]}–${runRange(1)[1]}, and the kept weights come from epoch ${runRange(0)[0]}–${runRange(0)[1]}.`,
-    'Every network is trained with three <b>seeds</b>: the seed sets the initial weights and the order of the mini-batches.'],
+    'Every network is trained with three <b>seeds</b>: the seed sets the initial weights, the order of the mini-batches and the dropout masks.'],
   fig:epochsFigure,
-  eq:{ title:'Early stopping', tex:R`e^* = \arg\min_{e \le E}\, \mathcal{L}_{\text{val}}\big(\theta^{(e)}\big), \qquad \text{stop at the first } E \text{ with } E - e^* = ${cls('out', 'p')}`,
-    where:`$p = ${hyper.patience}$: the patience; the weights $\\theta^{(e^*)}$ are restored.` } },
+  eq:{ title:'Early stopping', tex:R`e^* = \arg\min_{e}\, \mathcal{L}_{\text{val}}\big(\theta^{(e)}\big), \qquad \text{stop when } e - e^* = ${cls('out', 'p')}`,
+    where:`$p = ${hyper.patience}$: the patience, counted from the best epoch so far (at most ${hyper.epochs} epochs); the weights $\\theta^{(e^*)}$ are restored.` } },
+{ id:'livetrain', sec:'Training', title:'Live: training the network now', at:'all', live:true,
+  pts:['The training code behind the results, started from this page: each point is one <b>epoch</b>, drawn as it finishes.',
+    'Then the baseline is trained on the same messages, and both are scored on the <b>test</b> split. Same seed, so the stored numbers should come back.'],
+  fig:liveTrainFigure },
 { id:'nb', sec:'Baseline', title:'Baseline: Naive Bayes', lane:'nb', ex:true,
-  pts:['The <b>baseline</b> learns no representation: it counts how often each word occurs in spam and in legitimate messages.',
-    `<b>Bayes' rule</b>, with the <i>naive</i> assumption that words are independent, turns the counts into a sum of per-word evidence [5]. One pass over the data, no epochs: ${X.variants.naive_bayes.train_s.toFixed(2)} s.`],
+  pts:['The <b>baseline</b> learns no representation: for every word and word pair it adds up how much weight it has in spam and in legitimate messages.',
+    `<b>Bayes' rule</b>, with the <i>naive</i> assumption that features are independent given the class, turns these sums into per-feature evidence [5]. One pass over the data, no epochs: ${X.variants.naive_bayes.train_s.toFixed(2)} s.`],
   fig:'nb',
   eq:{ tex:R`\log \frac{P(\text{spam} \mid \mathbf{x})}{P(\text{ham} \mid \mathbf{x})} = \beta_0 + \sum_j ${cls('tok', R`\mathrm{tfidf}_j(\mathbf{x})`)}\, ${cls('nb', R`\log \frac{\theta_{\text{spam},j}}{\theta_{\text{ham},j}}`)}`,
-    where:'$\\beta_0$: log ratio of the class frequencies; $\\theta_{c,j}$: smoothed frequency of word $j$ in class $c$.' } },
+    where:'$\\beta_0$: log ratio of the class frequencies; $\\theta_{c,j}$: smoothed share of class $c$\'s TF-IDF weight on feature $j$ (a word or a word pair).' } },
 { id:'disguise', sec:'Robustness', title:'Disguised words and sub-words', at:'tokens',
-  pts:['Spammers <b>disguise</b> words (<span class="tt">FR33</span>, <span class="tt">c.l.a.i.m</span>). For a word vocabulary each of them becomes <b>unknown</b> and its evidence is lost.',
+  pts:['Spammers <b>disguise</b> words (<span class="tt">FR33</span>, <span class="tt">c.l.a.i.m</span>). A word vocabulary no longer sees the word: it becomes <b>unknown</b> or falls apart into single letters.',
     `<b>Byte-pair encoding</b> [6] learns ${nf(VOCAB.bpe)} frequent sub-words, so an unseen word still splits into known pieces.`],
   fig:'disguise' },
 { id:'robust', sec:'Robustness', title:'Robustness to disguise',
   pts:[`We disguise a growing share of the words in the ${nf(nTest)} test messages and score every model again.`,
-    '<b>Augmentation</b>: one network is also trained on copies of the training messages with 30 % of their words disguised.'],
+    '<b>Augmentation</b>: models are also trained on the training data plus one disguised copy of it (30 % of the words); the sub-word network is shown.'],
   fig:'robust' },
+{ id:'livecompare', sec:'Robustness', title:'Live: one message, four models', live:true, ex:true,
+  pts:['The trained models score the running example; the project\'s obfuscation function can disguise it first.',
+    'Watch which models still flag a spam message, and which start to flag a legitimate one.'],
+  fig:compareFigure },
 { id:'results', sec:'Results', title:'Results',
   pts:[`Test split, ${nf(nTest)} messages, mean of three seeds. Do learned representations help on clean text, and do they survive disguise?`],
   fig:'results' },
@@ -885,7 +1008,7 @@ const SLIDES = [
   pts:[`On clean text the best network <b>ties</b> the baseline: F$_1$ ${f1('cnn_lstm_bpe_aug').toFixed(2)} against ${f1('naive_bayes').toFixed(2)}.`,
     `Under heavy disguise the baseline degrades least: ${f50('naive_bayes').toFixed(2)} at 50 %, against ${f50('cnn_lstm_bpe_aug').toFixed(2)} for the best network.`,
     `Sub-words alone are not enough (precision ${metric('cnn_lstm_bpe', .5).precision.mean.toFixed(2)} at 50 %): the network must also <b>see</b> disguised text during training.`,
-    `Short messages with strong word cues leave little for a deep model to add, at about ${Math.round(X.variants.cnn_lstm_bpe_aug.train_s / X.variants.naive_bayes.train_s)} times the training time.`] },
+    `Short messages with strong word cues leave little for a deep model to add, at about ${Math.round(X.variants.cnn_lstm_bpe_aug.train_s / X.variants.naive_bayes.train_s)} times the training time (network on the GPU, baseline on the CPU).`] },
 { id:'setup', sec:'Appendix', title:'Training setup',
   pts:['Every setting of the reported run; the configuration file in the repository reproduces it exactly.'],
   fig:x => setupTable(x.fb) },
@@ -932,14 +1055,19 @@ function buildText(pg, P) {   // a frame of bullets only, revealed one by one
 }
 function buildContent(pg, P) {
   const ft = h('div', 'ftitle'); ft.append(h('h1', 't', P.title)); pg.append(ft);
-  const hasEq = !!P.eq; const S = { fig:1, eq:hasEq ? 2 : null, obs:hasEq ? 3 : 2 };
-  const ul = h('ul', 'pts'); P.pts.forEach((s, i) => ul.append(stepEl(h('li', null, md(s)), i ? S.fig : 0))); pg.append(ul);
+  const hasEq = !!P.eq, more = P.pts.length > 1 ? 1 : 0; const S = { fig:0, eq:hasEq ? more + 1 : null, obs:more + (hasEq ? 2 : 1) };
+  const ul = h('ul', 'pts'); P.pts.forEach((s, i) => ul.append(stepEl(h('li', null, md(s)), i ? 1 : 0))); pg.append(ul);
   const fg = h('figure'), fb = h('div', 'figbody'), ctl = h('div', 'ctrl'); fg.append(fb, ctl); pg.append(stepEl(fg, S.fig));
   const bottom = h('div', 'bottom'); pg.append(bottom);
   // underneath the figure: the formula (with a "where" line for its terms) and the observation on the example
   if (hasEq) { const b = h('div', 'eqcol'); b.innerHTML = `<div class="lab">${P.eq.title || 'Formally'}</div><div class="eqbox">${tex(P.eq.tex, true)}</div>` + (P.eq.where ? `<div class="where">where ${md(P.eq.where)}</div>` : ''); bottom.append(stepEl(b, S.eq)); }
-  const ob = h('div', 'obs'); ob.body = h('span'); ob.append(h('span', 'k', P.ex ? `Example: ${msg.toLowerCase()}` : 'Observation'), ob.body); bottom.append(stepEl(ob, S.obs));
-  const ctx = { fb, ctl, state, slider:null, note:s => ob.body.innerHTML = s };
+  const ob = h('div', 'obs'); ob.body = h('span'); ob.append(h('span', 'k', P.algo ? P.algo.title : P.ex ? `Example: ${msg.toLowerCase()}` : 'Observation'), ob.body); bottom.append(stepEl(ob, S.obs));
+  const ctx = { fb, ctl, state, slider:null, note:s => ob.body.innerHTML = s, hl:() => {} };
+  if (P.algo) {   // pseudocode instead of the observation: numbered lines, indented, with comments; the figure lights the line it shows
+    ob.classList.add('algo');
+    ob.body.innerHTML = P.algo.lines.map(([ind, t, cm], i) => `<div class="al" style="--ind:${ind}"><span class="ln">${i + 1}</span><span class="code">${tex(t)}</span>${cm ? `<span class="cm">▷ ${cm}</span>` : ''}</div>`).join('');
+    ctx.note = () => {}; ctx.hl = i => ob.body.querySelectorAll('.al').forEach((e, j) => e.classList.toggle('on', j === i));
+  }
   const r = (typeof P.fig === 'function' ? P.fig(ctx) : FIGLIB.find(z => z.id === P.fig).fig(ctx)) || {};
   if (!ctl.children.length) ctl.style.display = 'none';
   if (!ob.body.innerHTML) ob.style.display = 'none';
@@ -962,6 +1090,7 @@ function render(keepBeat) {
   applyBeat(pg); fit();
   requestAnimationFrame(() => pg.classList.remove('instant'));
   if (figInfo.end && (keepBeat || !first)) figInfo.end();
+  else if (first && keepBeat === false && figInfo.fb && figStep() === 0 && !q.get('full')) { const d = figInfo.dur || 1100; drawOn(figInfo.fb, d); if (figInfo.play) later(figInfo.play, d + 150); }
   bar(); setURL();
 }
 function figStep() { return figInfo && figInfo.S ? figInfo.S.fig : 99; }
@@ -1015,7 +1144,7 @@ function openLive() {
   };
 }
 if (location.protocol.startsWith('http'))
-  fetch('api/info').then(r => r.ok ? r.json() : null).then(j => { if (j && j.run_id) { LIVE = true; bar(); } }).catch(() => {});
+  fetch('api/info').then(r => r.ok ? r.json() : null).then(j => { if (j && j.run_id) { LIVE = true; bar(); if (SLIDES[cur].live) render(true); } }).catch(() => {});
 
 addEventListener('resize', fit);
 addEventListener('keydown', e => {

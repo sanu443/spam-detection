@@ -34,7 +34,9 @@ class Classifier(ABC):
         self.history: list[dict] = []  # per-epoch metrics; empty for models trained in one step
 
     @abstractmethod
-    def fit(self, train: SmsDataset, val: SmsDataset, log=None) -> None: ...
+    def fit(self, train: SmsDataset, val: SmsDataset, log=None, on_epoch=None) -> None:
+        """``on_epoch(history_entry)`` is called after each epoch by models that train in epochs; returning
+        False stops the training there."""
 
     @abstractmethod
     def predict_proba(self, texts: list[str]) -> np.ndarray:
@@ -75,7 +77,7 @@ class NaiveBayesClassifier(Classifier):
                                           max_features=p["max_features"], sublinear_tf=p["sublinear_tf"])
         self.model = MultinomialNB(alpha=p["alpha"])
 
-    def fit(self, train, val, log=None):  # one closed-form step: no validation use, no per-epoch progress
+    def fit(self, train, val, log=None, on_epoch=None):  # one closed-form step: no validation use, no epochs
         self.model.fit(self.vectorizer.fit_transform(train.texts), train.labels)
 
     def predict_proba(self, texts):

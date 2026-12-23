@@ -58,7 +58,9 @@ class CnnLstmClassifier(Classifier):
     def _tensor(self, texts):
         return torch.from_numpy(self.tokenizer.encode(list(texts)))
 
-    def fit(self, train, val, log=None):
+    def fit(self, train, val, log=None, on_epoch=None):
+        """``on_epoch``, when given, gets each epoch's ``history`` entry as soon as it exists; returning False
+        stops training after that epoch (the best weights so far are kept, as with early stopping)."""
         p = self.params
         torch.manual_seed(self.seed)
         self.tokenizer.fit(train.texts)
@@ -104,8 +106,11 @@ class CnnLstmClassifier(Classifier):
                 best_loss, best_state, waited = val_loss, copy.deepcopy(self.net.state_dict()), 0
             else:
                 waited += 1
-                if waited >= p["patience"]:
-                    break
+            stop = waited >= p["patience"]
+            if on_epoch is not None and on_epoch(dict(self.history[-1])) is False:
+                stop = True
+            if stop:
+                break
         if best_state is not None:
             self.net.load_state_dict(best_state)
         self.best_epoch = int(np.argmin([h["val_loss"] for h in self.history])) + 1

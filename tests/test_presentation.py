@@ -15,7 +15,7 @@ import pytest
 sync_api = pytest.importorskip("playwright.sync_api")
 WEB = Path(__file__).resolve().parents[1] / "spamdet" / "web"
 MAIN_FRAMES = ["overview", "data", "splits", "tokens", "embed", "conv", "pool", "lstm", "dense", "algorithm",
-               "training", "epochs", "nb", "disguise", "robust", "results"]
+               "training", "epochs", "livetrain", "nb", "disguise", "robust", "livecompare", "results"]
 
 
 class _Quiet(SimpleHTTPRequestHandler):
@@ -99,6 +99,19 @@ def test_every_frame_renders_inside_the_page(page, base_url):
                 return w; }""")
             assert worst <= 1, f"{frame} ({theme}) overflows the frame by {worst:.0f}px"
             assert page.locator(".katex-error").count() == 0, frame
+            # a formula, table or sentence must stay inside its own card (it would run into the neighbouring one)
+            spill = page.evaluate("""() => { let w = 0;
+                document.querySelectorAll('.bottom .obs, .bottom .eqcol').forEach(card => { const c = card.getBoundingClientRect();
+                  card.querySelectorAll('.katex-html, table, p, div').forEach(e => { const r = e.getBoundingClientRect();
+                    if (r.width) w = Math.max(w, r.right - c.right, c.left - r.left, r.bottom - c.bottom); }); });
+                return w; }""")
+            assert spill <= 1, f"{frame} ({theme}): content leaves its card by {spill:.0f}px"
+            # nothing on a frame is too small to read from the back of a room
+            small = page.evaluate("""() => { const out = []; const w = document.createTreeWalker(document.querySelector('.fbody'), NodeFilter.SHOW_TEXT);
+                for (let n; (n = w.nextNode());) { const e = n.parentElement; if (!n.textContent.trim() || e.closest('.katex, sub, sup, tspan') || !e.getClientRects().length) continue;
+                  const f = parseFloat(getComputedStyle(e).fontSize); if (f < 15) out.push(n.textContent.trim().slice(0, 30) + ' @' + f); }
+                return out; }""")
+            assert small == [], f"{frame} ({theme}): text under 15px: {small[:5]}"
     assert page.errors == []
 
 
@@ -106,10 +119,13 @@ def test_next_and_back_buttons_step_through_a_frame_and_across_frames(page, base
     open_deck(page, base_url, "?slide=conv")
     start = state(page)
     assert start["beat"] == 0 and start["steps"] >= 3
-    assert page.locator("figure").evaluate("e => e.classList.contains('off')")      # figure not revealed yet
+    hidden = "e => e.classList.contains('off')"
+    assert not page.locator("figure").evaluate(hidden)            # the figure is there from the first step
+    assert page.locator("ul.pts li").nth(1).evaluate(hidden)      # the second point is not yet
+    assert page.locator(".eqcol").evaluate(hidden)
     page.click("#btn-next")
     assert state(page)["beat"] == 1
-    assert not page.locator("figure").evaluate("e => e.classList.contains('off')")
+    assert not page.locator("ul.pts li").nth(1).evaluate(hidden)
     for _ in range(start["steps"] - 1):
         page.click("#btn-next")
     after = state(page)
@@ -238,6 +254,102 @@ def test_live_message_reports_a_server_error(page, base_url):
     page.click("#live-go")
     page.wait_for_function("document.getElementById('live-err').textContent.includes('Send the message')")
     assert state(page)["msg"] != "Your message"
+
+
+def test_pseudocode_line_lights_up_with_its_box(page, base_url):
+    open_deck(page, base_url, "?slide=algorithm&full=1")
+    assert page.locator(".algo .al").count() == 7
+    assert page.locator(".algo .al.on").count() == 0
+    page.locator("figure svg g.hov").nth(2).dispatch_event("mouseenter")       # the forward-pass box
+    assert "f_\\theta" in page.locator(".algo .al.on annotation").text_content()
+    page.locator("figure svg g.hov").nth(2).dispatch_event("mouseleave")
+    assert page.locator(".algo .al.on").count() == 0
+
+
+def test_live_frames_show_stored_values_without_a_server(page, base_url):
+    open_deck(page, base_url, "?slide=livecompare&full=1")
+    assert "stored scores" in page.inner_text(".obs")
+    assert page.locator("figure button.dz:disabled").count() == 4
+    open_deck(page, base_url, "?slide=livetrain&full=1")
+    assert page.is_disabled("figure button:has-text('train now')")
+    assert "stored run" in page.inner_text("figure")
+    assert page.errors == []
+
+
+def sse(*events):
+    return "".join(f"data: {json.dumps(e)}\n\n" for e in events)
+
+
+def test_live_comparison_disguises_and_scores_through_the_api(page, base_url):
+    open_deck(page, base_url, "?slide=livecompare&full=1")
+    calls = []
+    page.unroute("**/api/**")
+    page.route("**/api/info", lambda r: r.fulfill(json={"run_id": "test"}))
+    page.route("**/api/obfuscate*", lambda r: (calls.append(r.request.url), r.fulfill(json={"text": "W1NNER y.o.u h4ve w0n"}))[1])
+
+    def predict(route):
+        calls.append(route.request.post_data)
+        route.fulfill(json={k: [0.9 if k == "naive_bayes" else 0.2] for k in
+                            ("naive_bayes", "cnn_lstm_word", "cnn_lstm_bpe", "cnn_lstm_bpe_aug", "cnn_lstm_word_aug", "naive_bayes_aug")})
+
+    page.route("**/api/predict", predict)
+    page.reload()
+    page.wait_for_function("window.DECK && document.querySelector('.page')")
+    page.keyboard.press("a")                                     # the URL keeps the frame, not the reveal state
+    page.wait_for_selector("figure button.dz:not(:disabled)")
+    page.click("figure button.dz:has-text('50 %')")
+    page.wait_for_function("document.querySelector('.obs').innerText.includes('Scored just now')")
+    assert "strength=0.5" in calls[0] and "W1NNER" in calls[1]
+    assert "W1NNER y.o.u h4ve w0n" in page.inner_text("figure")
+    assert "1 of 4 models flag it" in page.inner_text(".obs")
+    assert page.locator("figure button.dz.sel").inner_text() == "50 %"
+    assert page.errors == []
+
+
+def test_live_training_draws_each_epoch_and_then_the_baseline(page, base_url):
+    open_deck(page, base_url, "?slide=livetrain&full=1")
+    page.unroute("**/api/**")
+    page.route("**/api/info", lambda r: r.fulfill(json={"run_id": "test"}))
+    net = sse({"type": "start", "variant": "cnn_lstm_word", "kind": "cnn_lstm", "device": "cpu", "train": 3611, "val": 516,
+               "test": 1032, "max_epochs": 20, "patience": 3, "batch_size": 32, "updates_per_epoch": 113},
+              *[{"type": "epoch", "epoch": e, "train_loss": 0.6 / e, "val_loss": 0.2 + 0.02 * abs(e - 2), "val_f1": 0.9,
+                 "seconds": float(e)} for e in range(1, 6)],
+              {"type": "done", "seconds": 5.25, "epochs_run": 5, "best_epoch": 2,
+               "test": {"accuracy": 0.97, "precision": 0.9, "recall": 0.9, "f1": 0.9}})
+    nb = sse({"type": "start", "variant": "naive_bayes", "kind": "naive_bayes", "device": "cpu", "train": 3611, "val": 516,
+              "test": 1032, "max_epochs": None, "patience": None, "batch_size": None, "updates_per_epoch": None},
+             {"type": "done", "seconds": 0.21, "epochs_run": None, "best_epoch": None,
+              "test": {"accuracy": 0.98, "precision": 0.99, "recall": 0.88, "f1": 0.93}})
+    page.route("**/api/train*", lambda r: r.fulfill(content_type="text/event-stream",
+                                                    body=nb if "naive_bayes" in r.request.url else net))
+    page.reload()
+    page.wait_for_function("window.DECK && document.querySelector('.page')")
+    page.keyboard.press("a")                                     # the URL keeps the frame, not the reveal state
+    page.wait_for_selector("figure button:has-text('train now'):not(:disabled)")
+    page.click("figure button:has-text('train now')")
+    page.wait_for_function("document.querySelector('.obs').innerText.includes('Naive Bayes, on the same data: 0.21 s')")
+    note = page.inner_text(".obs")
+    assert "5.3 s" in note or "5.2 s" in note
+    assert "stopped after 5 epochs and kept epoch 2" in note
+    fig = page.inner_text("figure")
+    assert "0.900" in fig and "0.930" in fig and "best epoch 2" in fig
+    assert not page.is_disabled("figure button:has-text('train now')")
+    assert page.errors == []
+
+
+def test_live_training_shows_the_servers_error(page, base_url):
+    open_deck(page, base_url, "?slide=livetrain&full=1")
+    page.unroute("**/api/**")
+    page.route("**/api/info", lambda r: r.fulfill(json={"run_id": "test"}))
+    page.route("**/api/train*", lambda r: r.fulfill(content_type="text/event-stream", body=sse(
+        {"type": "error", "error": "Live training needs the dataset. Run `uv run spamdet download`."})))
+    page.reload()
+    page.wait_for_function("window.DECK && document.querySelector('.page')")
+    page.keyboard.press("a")                                     # the URL keeps the frame, not the reveal state
+    page.wait_for_selector("figure button:has-text('train now'):not(:disabled)")
+    page.click("figure button:has-text('train now')")
+    page.wait_for_function("document.querySelector('.obs').innerText.includes('needs the dataset')")
+    assert not page.is_disabled("figure button:has-text('train now')")
 
 
 def test_typed_message_goes_through_the_real_server_and_models(page, fixture_record):

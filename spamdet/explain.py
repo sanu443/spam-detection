@@ -366,9 +366,16 @@ def training_epochs(record: dict) -> tuple[dict, dict]:
             best = s["description"].get("best_epoch") or (min(h, key=lambda e: e["val_loss"])["epoch"] if h else None)
             epochs[name].append({"seed": s["seed"], "epochs_run": len(h), "best_epoch": best,
                                  "max_epochs": params.get("epochs"), "patience": params.get("patience"),
-                                 "stopped_early": len(h) < params.get("epochs", len(h))})
+                                 "stopped_early": len(h) < params.get("epochs", len(h)),
+                                 "test_f1": s["metrics"]["f1"], "train_s": s["timings"]["train_s"]})
             history[name].append({"seed": s["seed"], "history": h})
     return epochs, history
+
+
+def seed_scores(record: dict) -> dict:
+    """Per variant and seed: the test F1 and the training time, so a live run can be set against its stored twin."""
+    return {name: [{"seed": s["seed"], "test_f1": s["metrics"]["f1"], "train_s": s["timings"]["train_s"]}
+                   for s in v["seeds"]] for name, v in record["variants"].items()}
 
 
 def presentation_data(record: dict, models: dict, analysis: dict | None = None) -> dict:
@@ -411,6 +418,7 @@ def presentation_data(record: dict, models: dict, analysis: dict | None = None) 
             "hyper": s0["description"].get("params"), "confusion_seed0": s0["confusion_matrix"],
         }
     extra["epochs"], extra["history"] = training_epochs(record)
+    extra["seeds"] = seed_scores(record)
     return {"fixture": fixture, "extra": extra}
 
 

@@ -13,14 +13,98 @@ A CNN-LSTM text classifier trained on the UCI SMS Spam Collection, with the brie
 - **Report:** [`paper/out/Technical-Report.pdf`](paper/out/Technical-Report.pdf) · **Slides:** [`paper/out/Presentation.pptx`](paper/out/Presentation.pptx) ([PDF](paper/out/Presentation.pdf))
 - **Interactive presentation (the talk):** [`spamdet/web/`](spamdet/web/index.html), `uv run spamdet explore` (see [Presentation](#presentation-the-talk))
 
-## Setup
+## Quick start for the reviewer
 
-You need [uv](https://docs.astral.sh/uv/). It installs Python 3.12 and the CUDA build of PyTorch.
+Every command below was run on a fresh clone (Windows 11, GTX 1650 Ti). The times are from that run, with
+the packages already in uv's cache; the first `uv sync` also downloads them.
+
+### 0. See the presentation, no setup
+
+Download
+[`spam-detection-presentation.html`](https://github.com/sanu443/spam-detection/releases/download/presentation/spam-detection-presentation.html)
+(one 2.4 MB file, from the release [`presentation`](https://github.com/sanu443/spam-detection/releases/tag/presentation))
+and open it in a browser. It works offline. In a clone, double-clicking `spamdet/web/index.html` shows the
+same page. `→` or `Space` moves forward, `?` lists the keys. Opened this way the page shows the stored
+outputs of the committed run; the live features need step 5.
+
+The report is [`paper/out/Technical-Report.pdf`](paper/out/Technical-Report.pdf).
+
+### 1. Install
+
+The only prerequisite is [uv](https://docs.astral.sh/uv/getting-started/installation/) (`winget install astral-sh.uv`
+on Windows) and git. Windows or Linux, x86-64; macOS is not supported, because the project pins the CUDA
+build of PyTorch. A GPU is optional: without one, the same build runs on the CPU.
 
 ```powershell
-uv sync                    # creates .venv with every dependency (CUDA 12.8 PyTorch wheel)
-uv run pytest -q           # about 150 tests: CPU only, offline, about 1 min (11 drive the presentation in Edge or Chrome)
+git clone https://github.com/sanu443/spam-detection
+cd spam-detection
+uv sync
 ```
+
+`uv sync` downloads Python 3.12 if it is missing and creates `.venv` with the locked dependencies: PyTorch
+2.11 (CUDA 12.8 wheel), scikit-learn, Hugging Face `tokenizers`, pandas, matplotlib, Streamlit, pytest and
+Playwright. Nothing is installed outside the project folder and uv's cache. The download is a few GB
+(mostly PyTorch) and `.venv` takes 5 GB. It ends with a list of `+ package==version` lines.
+
+### 2. Run the tests
+
+```powershell
+uv run pytest -q
+```
+
+Expected: `165 passed` in about 1 minute. The tests run on the CPU, offline, on a small sample dataset in
+`tests/data/`; they need neither the dataset nor a GPU. 11 of them drive the presentation in the installed
+Edge or Chrome and are skipped if neither is found.
+
+### 3. Reproduce the results
+
+```powershell
+uv run spamdet download                         # 4 s:   prints "Saved data\SMSSpamCollection"
+uv run spamdet run configs/smoke.toml           # 10 s:  pipeline check on 600 messages, 1 epoch
+uv run spamdet run configs/full.toml --report   # 1 min 40 s on the GPU: every number in the report
+```
+
+- The smoke run prints one line per epoch and ends with `results record: results\smoke-<time>\results.json`.
+  Its scores are low on purpose (one epoch on 420 training messages); it only shows that the pipeline runs.
+- The full run trains 6 model variants with 3 seeds each and writes `results/full-<time>/` with
+  `results.json`, the trained models and `report/` (tables and figures). Expected: Naive Bayes at about
+  0.98 accuracy and 0.93 spam F1; the CNN-LSTMs at 0.96–0.98 accuracy and 0.87–0.93 F1 (they vary by seed).
+  It also runs on a CPU, more slowly.
+- The committed run behind the report is `results/full-20261212-161324/` (record, tables and figures; the
+  trained models are not committed, so steps 5 and 6 need the full run above).
+
+### 4. Open the notebook
+
+[Open `notebooks/reproduce.ipynb` in Colab](https://colab.research.google.com/github/sanu443/spam-detection/blob/main/notebooks/reproduce.ipynb)
+and choose *Runtime → Run all*. It clones this repository, installs the package and downloads the dataset.
+With `MODE = "load"` (the default) it renders the committed run; `"smoke"` and `"full"` retrain. Locally,
+`uv run python scripts/check_notebook.py smoke` runs it top to bottom without saving outputs (17 s; it needs the dataset from step 3) and ends with
+`OK: notebook ran end to end with MODE = 'smoke'`.
+
+### 5. Start the live presentation
+
+```powershell
+uv run spamdet explore
+```
+
+It prints the address, `http://127.0.0.1:8600`, and opens the browser (`--port N` and `--no-browser` change
+that; `Ctrl+C` stops it). Served this way, the page can call the project's code: the **your message** button
+(key `L`) scores a typed SMS with the trained models, the frame *Live: one message, four models* disguises a
+message and scores it again, and the frame *Live: training the network now* retrains a model in a few seconds
+(**train now**) and sets its numbers beside the stored run. All three need the dataset and the full run of step 3. Without it the
+page still opens and shows the stored values, and a live request answers
+``Run full-20261212-161324 has no saved models. Run `uv run spamdet run configs/full.toml --report`.``
+
+### 6. Start the dashboard
+
+```powershell
+uv run spamdet dashboard
+```
+
+Then open `http://localhost:8501` (no browser opens by itself; `Ctrl+C` stops it). It also needs the full
+run of step 3.
+
+## Setup notes
 
 Training uses the GPU when PyTorch sees one and the CPU otherwise. Set `device` in a config, or pass
 `--device cpu|cuda`, to force one.
@@ -99,7 +183,7 @@ uv run python scripts/check_notebook.py smoke
 
 ## Presentation (the talk)
 
-The talk is an interactive web page, not a slide file: 22 frames that follow one SMS through the model, with one
+The talk is an interactive web page, not a slide file: 16:9 frames that follow one SMS through the model, with one
 hand-drawn figure per frame. Every value on screen is a real output of the trained models from the committed
 run (`spamdet/web/data.js`).
 
@@ -108,19 +192,31 @@ uv run spamdet explore       # serves it at http://127.0.0.1:8600 and opens the 
 ```
 
 `spamdet/web/index.html` also opens by double-click, with no server. Served by `spamdet explore`, the page gets
-one more button, **your message**: a typed SMS is scored live by the trained models, and every figure then
-follows it (about 60 ms per message on the CPU). This needs the run's models on disk (`results/<run>/models/`, rebuilt by a full run).
+live calls into the project's code:
+
+- **your message**: a typed SMS is scored by the trained models, and every figure then follows it (under 0.1 s
+  per message on the CPU);
+- **Live: training the network now**: the runner's own training code is started from the page and each epoch is
+  drawn as it finishes (3-4 s on the GPU; about 9 s the first time, while PyTorch starts). The seed is the stored
+  run's, so the table shows the live numbers coming back equal to the stored ones;
+- **Live: one message, four models**: the project's obfuscation function disguises 0-75 % of the words and the
+  four trained models score the result.
+
+These need the dataset and the run's models on disk (`results/<run>/models/`, rebuilt by a full run). Without a
+server the same frames show the stored values.
 
 - **Order:** overview, task and data, training / validation / test data, the six stages of the network
-  (tokens, embedding, convolution, max-pooling, LSTM, output), the training algorithm, epochs and early
-  stopping, the Naive Bayes baseline, disguised words and sub-words, robustness, results, conclusions; then
+  (tokens, embedding, convolution, max-pooling, LSTM, output), the training algorithm (with its pseudocode), epochs and early
+  stopping, live training, the Naive Bayes baseline, disguised words and sub-words, robustness, the live
+  comparison, results, conclusions; then
   an appendix (training setup, implementation, references).
 - **Keys:** `→` / `Space` next step, `←` back, `O` outline, `M` next example message, `L` your own message,
   `R` replay the figure, `A` show the whole frame, `T` light / dark, `F` fullscreen, `?` the key list.
 - **Refresh the data** after a new full run: `uv run spamdet explore --export` rewrites `spamdet/web/data.js`.
 - **One file to carry:** `uv run python scripts/build_presentation.py` writes
-  `spamdet/web/dist/presentation.html` (fonts, maths and data inlined; works offline). The latest build is
-  attached to the repository's GitHub release `presentation`.
+  `spamdet/web/dist/presentation.html` (fonts, maths and data inlined; works offline). A build is attached
+  to the GitHub release [`presentation`](https://github.com/sanu443/spam-detection/releases/tag/presentation)
+  as `spam-detection-presentation.html`.
 
 ## Dashboard (live demo)
 

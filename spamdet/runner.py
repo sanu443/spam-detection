@@ -83,12 +83,20 @@ def _augmented(train: SmsDataset, augment: dict, default_types, seed: int) -> Sm
     return SmsDataset(texts, np.concatenate(labels))
 
 
-def _run_one(variant, seed, device, splits, attacked, config, run_dir: Path, log) -> dict:
+def prepare_training(variant: dict, seed: int, device: str, splits, config: dict):
+    """Seed every RNG, build the untrained classifier for ``variant`` and the split it trains on (with the
+    obfuscated copies when the variant has ``augment``). Shared with the presentation's live training
+    (``explorer.Explorer.train``), so that it trains exactly as a run does."""
     set_seed(seed)
     model = build_classifier(variant, seed, device)
     train = splits.train
     if variant.get("augment"):
         train = _augmented(train, variant["augment"], config["obfuscation"]["types"], seed)
+    return model, train
+
+
+def _run_one(variant, seed, device, splits, attacked, config, run_dir: Path, log) -> dict:
+    model, train = prepare_training(variant, seed, device, splits, config)
     start = time.perf_counter()
     model.fit(train, splits.val, log=log)
     train_time = time.perf_counter() - start

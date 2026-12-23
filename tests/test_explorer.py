@@ -1,5 +1,5 @@
 """The presentation's server (``spamdet explore``) over real HTTP, on the session's smoke run: static files,
-every API route, error statuses, path traversal, and the ``--export`` snapshot."""
+every API route, error statuses, path traversal, the live training stream, and the ``--export`` snapshot."""
 import http.client
 import json
 import threading
@@ -17,7 +17,7 @@ TEXT = "WINNER!! Claim your £900 cash prize now"
 
 @pytest.fixture(scope="module")
 def explorer(fixture_record):
-    return Explorer(fixture_record["path"])
+    return Explorer(fixture_record["path"], train_device="cpu")
 
 
 @pytest.fixture(scope="module")
@@ -189,7 +189,7 @@ def test_api_embedding_obfuscate_dataset_game_results(server, fixture_record):
     ("bayes", {"text": "hi", "model": "cnn_lstm_word"}, 400), ("embedding", {"n": "many"}, 400),
     ("obfuscate", {"text": "hi", "types": "nope"}, 400), ("obfuscate", {"word": "hi", "kind": "nope"}, 400),
     ("obfuscate", {"text": "hi", "strength": "x"}, 400),
-    ("nope", {"text": "hi"}, 404), ("train", {}, 404), ("code", {"name": "fit"}, 404), ("", {}, 404),
+    ("nope", {"text": "hi"}, 404), ("code", {"name": "fit"}, 404), ("", {}, 404),
 ])
 def test_bad_requests_get_a_json_error(server, name, query, status):
     got, body = api(server, name, **query)
@@ -224,6 +224,119 @@ def test_a_run_without_saved_models_says_so(fixture_record, tmp_path):
         export(tmp_path, tmp_path / "data.js")
     with pytest.raises(FileNotFoundError):
         Explorer(tmp_path / "empty-results-folder-that-does-not-exist")
+
+
+def train(server, **query):
+    """The events of one ``/api/train`` stream, in order."""
+    conn = http.client.HTTPConnection("127.0.0.1", server.server_address[1], timeout=120)
+    try:
+        conn.request("GET", f"/api/train?{urlencode(query)}")
+        r = conn.getresponse()
+        assert r.status == 200 and r.getheader("Content-Type") == "text/event-stream"
+        assert r.getheader("Cache-Control") == "no-store"
+        messages = r.read().decode("utf-8").split("\n\n")
+    finally:
+        conn.close()
+    assert messages.pop() == "" and all(m.startswith("data: ") and "\n" not in m for m in messages)
+    return [json.loads(m.removeprefix("data: ")) for m in messages]
+
+
+@pytest.mark.parametrize("variant, seed", [("cnn_lstm_word", 0), ("cnn_lstm_bpe", 1)])
+def test_train_streams_a_cnn_lstm_epoch_by_epoch_and_repeats_the_run(server, fixture_record, variant, seed):
+    events = train(server, variant=variant, seed=seed)
+    start, *epochs, done = events
+    recorded = next(s for s in fixture_record["variants"][variant]["seeds"] if s["seed"] == seed)
+    data, params = fixture_record["dataset"], recorded["description"]["params"]
+    assert start == {
+        "type": "start", "variant": variant, "kind": "cnn_lstm", "device": "cpu",
+        "train": recorded["train_messages"], "val": data["splits"]["val"]["messages"],
+        "test": len(fixture_record["test_set"]["texts"]), "max_epochs": params["epochs"],
+        "patience": params["patience"], "batch_size": params["batch_size"],
+        "updates_per_epoch": -(-recorded["train_messages"] // params["batch_size"]),
+    }
+    assert all(set(e) == {"type", "epoch", "train_loss", "val_loss", "val_f1", "seconds"} for e in epochs)
+    assert [e["type"] for e in epochs] == ["epoch"] * len(epochs)
+    assert [e["seconds"] for e in epochs] == sorted(e["seconds"] for e in epochs)
+    # Same config, split and seed on CPU: the live run repeats the recorded one, epoch for epoch.
+    assert [{k: e[k] for k in ("epoch", "train_loss", "val_loss", "val_f1")} for e in epochs] == [
+        {k: h[k] for k in ("epoch", "train_loss", "val_loss", "val_f1")} for h in recorded["history"]]
+    assert set(done) == {"type", "seconds", "epochs_run", "best_epoch", "test"} and done["type"] == "done"
+    assert done["seconds"] >= epochs[-1]["seconds"] > 0
+    assert (done["epochs_run"], done["best_epoch"]) == (len(epochs), recorded["description"]["best_epoch"])
+    assert done["test"] == {k: recorded["metrics"][k] for k in ("accuracy", "precision", "recall", "f1")}
+
+
+def test_train_naive_bayes_has_no_epochs(server, fixture_record):
+    start, done = train(server, variant="naive_bayes", seed=1)
+    recorded = fixture_record["variants"]["naive_bayes"]["seeds"][1]
+    assert (start["type"], start["variant"], start["kind"]) == ("start", "naive_bayes", "naive_bayes")
+    assert start["train"] == recorded["train_messages"] and start["val"] > 0 and start["test"] > 0
+    assert [start[k] for k in ("max_epochs", "patience", "batch_size", "updates_per_epoch")] == [None] * 4
+    assert done["type"] == "done" and done["seconds"] >= 0
+    assert (done["epochs_run"], done["best_epoch"]) == (None, None)
+    assert done["test"] == {k: recorded["metrics"][k] for k in ("accuracy", "precision", "recall", "f1")}
+
+
+def test_train_defaults_to_the_word_cnn_lstm_and_the_first_seed(server, fixture_record):
+    events = train(server)
+    assert events[0]["variant"] == "cnn_lstm_word" and events[-1]["type"] == "done"
+    recorded = fixture_record["variants"]["cnn_lstm_word"]["seeds"][0]
+    assert events[-1]["test"]["f1"] == recorded["metrics"]["f1"]
+
+
+def test_train_writes_nothing_to_the_results_folder(server, fixture_record):
+    run = Path(fixture_record["path"]).parent
+    before = sorted((str(p), p.stat().st_mtime_ns) for p in run.rglob("*"))
+    assert train(server, variant="naive_bayes")[-1]["type"] == "done"
+    assert sorted((str(p), p.stat().st_mtime_ns) for p in run.rglob("*")) == before
+
+
+@pytest.mark.parametrize("query, message", [
+    ({"variant": "nope"}, "cnn_lstm_word"), ({"variant": "naive_bayes", "seed": "x"}, "seed"),
+    ({"variant": "naive_bayes", "seed": -1}, "seed"),
+])
+def test_train_bad_requests_get_one_error_event(server, query, message):
+    events = train(server, **query)
+    assert [e["type"] for e in events] == ["error"] and message in events[0]["error"]
+    assert train(server, variant="naive_bayes")[-1]["type"] == "done"  # and the next run is free to start
+
+
+def test_train_refuses_a_second_run_while_one_is_going(server, explorer):
+    assert explorer._training.acquire(blocking=False)  # a run is going
+    try:
+        events = train(server, variant="naive_bayes")
+        assert api(server, "info")[0] == 200  # other calls still answer
+    finally:
+        explorer._training.release()
+    assert [e["type"] for e in events] == ["error"] and "already going" in events[0]["error"]
+
+
+def test_train_without_the_dataset_names_the_download_command(fixture_record, tmp_path):
+    record = json.loads(Path(fixture_record["path"]).read_text(encoding="utf-8"))
+    record["config"]["dataset_path"] = str(tmp_path / "no-such-file.tsv")
+    (tmp_path / "results.json").write_text(json.dumps(record), encoding="utf-8")
+    srv = make_server(Explorer(tmp_path, train_device="cpu"), port=0)
+    thread = threading.Thread(target=srv.serve_forever, daemon=True)
+    thread.start()
+    try:
+        events = train(srv, variant="naive_bayes")
+    finally:
+        srv.shutdown()
+        srv.server_close()
+    assert [e["type"] for e in events] == ["error"] and "uv run spamdet download" in events[0]["error"]
+
+
+def test_train_stops_after_the_epoch_in_which_the_listener_left(explorer):
+    seen = []
+
+    def emit(event):
+        seen.append(event["type"])
+        return event["type"] != "epoch"  # gone when the first epoch is reported
+
+    explorer.train({"variant": "cnn_lstm_word", "seed": 0}, emit)
+    assert seen == ["start", "epoch"]
+    assert explorer._training.acquire(blocking=False)  # released
+    explorer._training.release()
 
 
 def read_data_js(path):
