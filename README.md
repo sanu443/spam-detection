@@ -2,32 +2,58 @@
 
 Deep Learning course project 4.6, "Spam Detection in SMS Messages" (topic 18, Teișanu F. Mihai).
 
-A CNN-LSTM text classifier trained on the UCI SMS Spam Collection, with the brief's three extensions:
+## What the project is about
 
-- **Sub-word tokenization:** the same network over BPE pieces, compared with word tokens.
-- **Robustness to deliberate misspellings:** every model is scored on obfuscated copies of the test set.
-- **Naive Bayes baseline:** accuracy and training time compared with a TF-IDF + Multinomial Naive Bayes model.
+An SMS arrives; is it spam? The project trains a hybrid **CNN-LSTM** text classifier on the UCI SMS Spam
+Collection (5,159 distinct messages, 12.4 % spam) and studies the three extensions the brief asks for:
 
-- **Reproduction notebook:** [`notebooks/reproduce.ipynb`](notebooks/reproduce.ipynb) · [Open in Colab](https://colab.research.google.com/github/sanu443/spam-detection/blob/main/notebooks/reproduce.ipynb)
-- **GitHub:** [https://github.com/sanu443/spam-detection](https://github.com/sanu443/spam-detection)
-- **Report:** [`paper/out/Technical-Report.pdf`](paper/out/Technical-Report.pdf) · **Slides:** [`paper/out/Presentation.pptx`](paper/out/Presentation.pptx) ([PDF](paper/out/Presentation.pdf))
-- **Interactive presentation (the talk):** [`spamdet/web/`](spamdet/web/index.html), `uv run spamdet explore` (see [Presentation](#presentation-the-talk))
+- **Sub-word tokenization:** the same network over BPE pieces instead of whole words.
+- **Robustness to deliberate misspellings:** every model is scored again on test messages whose words were
+  disguised (`FR33`, `c.l.a.i.m`, `pr1ze`), at six strengths.
+- **Naive Bayes baseline:** accuracy and training time compared with TF-IDF + Multinomial Naive Bayes.
+
+The network is Embedding → Conv1D → Max-pooling → LSTM → Dropout → sigmoid output, trained with class-weighted
+binary cross-entropy, Adam and early stopping on the validation loss. Each model is trained with three
+seeds; the test split (1,032 messages) is scored once per model.
+
+### Results in brief
+
+| Model | F1, clean test | F1, 50 % of words disguised | Training time |
+|---|---|---|---|
+| Naive Bayes (TF-IDF) | **0.929** | **0.903** | **0.17 s** |
+| CNN-LSTM, words | 0.874 | 0.680 | 4.5 s |
+| CNN-LSTM, sub-words | 0.870 | 0.518 | 6.1 s |
+| CNN-LSTM, sub-words + disguised training | **0.929** | 0.852 | 10.9 s |
+
+Mean of three seeds, spam class, run `full-20261212-161324`. On clean text the best network ties the baseline;
+under disguise the baseline degrades least; sub-words help only when the network also sees disguised text
+during training. The report discusses why.
+
+### Deliverables
+
+| Deliverable (brief) | Where |
+|---|---|
+| Technical report (LaTeX article, 15 pages, 4,469 words) | [`paper/out/Technical-Report.pdf`](paper/out/Technical-Report.pdf), source `paper/report.tex` |
+| Oral presentation | Interactive page: [`spam-detection-presentation.html`](https://github.com/sanu443/spam-detection/releases/latest/download/spam-detection-presentation.html) (one file, opens offline), source `spamdet/web/`. Static fallback: [`paper/out/Presentation.pptx`](paper/out/Presentation.pptx) ([PDF](paper/out/Presentation.pdf)) |
+| Experimental software | Package [`spamdet/`](spamdet), configs in `configs/`, 165 tests in `tests/` |
+| Results, tables and figures | [`results/full-20261212-161324/`](results/full-20261212-161324) (`results.json`, `report/`) |
+| Public notebook | [`notebooks/reproduce.ipynb`](notebooks/reproduce.ipynb) · [Open in Colab](https://colab.research.google.com/github/sanu443/spam-detection/blob/main/notebooks/reproduce.ipynb) |
+| Step-by-step reproduction | [Quick start](#quick-start-for-the-reviewer) below |
+| Repository | [https://github.com/sanu443/spam-detection](https://github.com/sanu443/spam-detection) · [latest release](https://github.com/sanu443/spam-detection/releases/latest) (source code, report, presentation, trained models) |
 
 ## Quick start for the reviewer
 
 Every command below was run on a fresh clone (Windows 11, GTX 1650 Ti). The times are from that run, with
 the packages already in uv's cache; the first `uv sync` also downloads them.
 
-### 0. See the presentation, no setup
+### 0. See the presentation and the report, no setup
 
-Download
-[`spam-detection-presentation.html`](https://github.com/sanu443/spam-detection/releases/download/presentation/spam-detection-presentation.html)
-(one 2.4 MB file, from the release [`presentation`](https://github.com/sanu443/spam-detection/releases/tag/presentation))
-and open it in a browser. It works offline. In a clone, double-clicking `spamdet/web/index.html` shows the
-same page. `→` or `Space` moves forward, `?` lists the keys. Opened this way the page shows the stored
-outputs of the committed run; the live features need step 5.
+Download [`spam-detection-presentation.html`](https://github.com/sanu443/spam-detection/releases/latest/download/spam-detection-presentation.html)
+(one 2.4 MB file from the [latest release](https://github.com/sanu443/spam-detection/releases/latest)) and open it in a browser. It works offline. In a clone,
+double-clicking `spamdet/web/index.html` shows the same page. `→` or `Space` moves forward, `?` lists the
+keys. Opened this way the page shows the stored outputs of the committed run; the live features need step 5.
 
-The report is [`paper/out/Technical-Report.pdf`](paper/out/Technical-Report.pdf).
+The report is [`paper/out/Technical-Report.pdf`](paper/out/Technical-Report.pdf), also attached to the release.
 
 ### 1. Install
 
@@ -53,7 +79,7 @@ uv run pytest -q
 ```
 
 Expected: `165 passed` in about 1 minute. The tests run on the CPU, offline, on a small sample dataset in
-`tests/data/`; they need neither the dataset nor a GPU. 11 of them drive the presentation in the installed
+`tests/data/`; they need neither the dataset nor a GPU. 17 of them drive the presentation in the installed
 Edge or Chrome and are skipped if neither is found.
 
 ### 3. Reproduce the results
@@ -70,8 +96,10 @@ uv run spamdet run configs/full.toml --report   # 1 min 40 s on the GPU: every n
   `results.json`, the trained models and `report/` (tables and figures). Expected: Naive Bayes at about
   0.98 accuracy and 0.93 spam F1; the CNN-LSTMs at 0.96–0.98 accuracy and 0.87–0.93 F1 (they vary by seed).
   It also runs on a CPU, more slowly.
-- The committed run behind the report is `results/full-20261212-161324/` (record, tables and figures; the
-  trained models are not committed, so steps 5 and 6 need the full run above).
+- The committed run behind the report is `results/full-20261212-161324/` (record, tables and figures). Its
+  trained models are not in git; they are attached to the [latest release](https://github.com/sanu443/spam-detection/releases/latest) as
+  `trained-models.zip`. To use them instead of retraining, unpack the zip in the repository folder (it
+  restores `results/full-20261212-161324/models/`). Steps 5 and 6 need either that or the full run above.
 
 ### 4. Open the notebook
 
@@ -91,8 +119,8 @@ It prints the address, `http://127.0.0.1:8600`, and opens the browser (`--port N
 that; `Ctrl+C` stops it). Served this way, the page can call the project's code: the **your message** button
 (key `L`) scores a typed SMS with the trained models, the frame *Live: one message, four models* disguises a
 message and scores it again, and the frame *Live: training the network now* retrains a model in a few seconds
-(**train now**) and sets its numbers beside the stored run. All three need the dataset and the full run of step 3. Without it the
-page still opens and shows the stored values, and a live request answers
+(**train now**) and sets its numbers beside the stored run. All three need the dataset and trained models (the full run of step 3, or `trained-models.zip`). Without
+them the page still opens and shows the stored values, and a live request answers
 ``Run full-20261212-161324 has no saved models. Run `uv run spamdet run configs/full.toml --report`.``
 
 ### 6. Start the dashboard
@@ -215,8 +243,7 @@ server the same frames show the stored values.
 - **Refresh the data** after a new full run: `uv run spamdet explore --export` rewrites `spamdet/web/data.js`.
 - **One file to carry:** `uv run python scripts/build_presentation.py` writes
   `spamdet/web/dist/presentation.html` (fonts, maths and data inlined; works offline). A build is attached
-  to the GitHub release [`presentation`](https://github.com/sanu443/spam-detection/releases/tag/presentation)
-  as `spam-detection-presentation.html`.
+  to the [latest release](https://github.com/sanu443/spam-detection/releases/latest) as `spam-detection-presentation.html`.
 
 ## Dashboard (live demo)
 
