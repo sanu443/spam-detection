@@ -1,5 +1,5 @@
 # Exports a .docx (Word) or .pptx (PowerPoint) to PDF with the installed Microsoft Office.
-# Usage: pwsh paper/render.ps1 paper/out/Technical-Report.docx
+# Usage: pwsh paper/render.ps1 paper/out/Presentation.pptx   (the report is LaTeX now: paper/build.ps1)
 param([Parameter(Mandatory)][string]$Path)
 $file = (Resolve-Path $Path).Path
 $pdf = [IO.Path]::ChangeExtension($file, '.pdf')

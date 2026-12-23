@@ -1,0 +1,11 @@
+Naive Bayes & TF-IDF, 1--2-grams, sublinear tf & Multinomial NB, $\alpha = 0.1$, min.\ document frequency 1 & none \\
+\addlinespace
+CNN-LSTM (word) & word, vocabulary 5{,}000, length 33 & embedding 128, conv.\ 64$\times$5, pool 2, LSTM 64, dropout 0.4; Adam, $\eta = 0.001$, batch 32, $\le 20$ epochs, patience 3 & none \\
+\addlinespace
+CNN-LSTM (BPE) & BPE, vocabulary 4{,}000, length 48 & embedding 128, conv.\ 64$\times$5, pool 2, LSTM 64, dropout 0.4; Adam, $\eta = 0.001$, batch 32, $\le 20$ epochs, patience 3 & none \\
+\addlinespace
+Naive Bayes + aug. & TF-IDF, 1--2-grams, sublinear tf & Multinomial NB, $\alpha = 0.1$, min.\ document frequency 1 & 1 copy, $s = 0.3$ \\
+\addlinespace
+CNN-LSTM (word) + aug. & word, vocabulary 5{,}000, length 36 & embedding 128, conv.\ 64$\times$5, pool 2, LSTM 64, dropout 0.4; Adam, $\eta = 0.001$, batch 32, $\le 20$ epochs, patience 3 & 1 copy, $s = 0.3$ \\
+\addlinespace
+CNN-LSTM (BPE) + aug. & BPE, vocabulary 4{,}000, length 59 & embedding 128, conv.\ 64$\times$5, pool 2, LSTM 64, dropout 0.4; Adam, $\eta = 0.001$, batch 32, $\le 20$ epochs, patience 3 & 1 copy, $s = 0.3$ \\

@@ -26,7 +26,7 @@ uv run spamdet dashboard                        # Streamlit on :8501, newest ful
 uv run spamdet explore                          # the talk (interactive presentation) on :8600, live /api/trace
 uv run spamdet explore --export                 # regenerate spamdet/web/data.js from the newest full run, no server
 uv run python scripts/check_notebook.py smoke   # run the notebook top to bottom
-uv run python paper/analysis.py results/<full run>  # then in paper/: node report.js; node slides.js; pwsh render.ps1 out/<file>
+uv run python paper/analysis.py results/<full run>  # then: pwsh paper/build.ps1 -Facts (report PDF); in paper/: node slides.js; pwsh render.ps1 out/Presentation.pptx
 ```
 
 ## Seams and data flow
@@ -90,10 +90,14 @@ Obfuscation also has direct tests, for its seeding and its examples.
 | `tests/test_presentation.py` | Playwright (installed Edge or Chrome; skipped without one): every frame in both themes renders inside 1600×900 with no script or KaTeX error; next/back buttons, arrow keys, theme, outline, example switch, figure controls, key list, and the live message through a stubbed `/api/trace` |
 | `tests/data/sample_sms.tsv` | 76 hand-written, separable rows: 75 unique messages plus 1 duplicate on purpose |
 | `paper/analysis.py` | Error analysis for the report (per-attack-type F1, token counts/truncation/OOV, untouched cues, the worked example) → `paper/analysis.json`. Loads every seed's saved models of a full run |
-| `paper/facts.js` | The single source of the report's and deck's numbers: reads `results/<FULL_RUN>`, `results/<SWEEP_RUN>` and `analysis.json` (run IDs at the top; fails if `analysis.json` is from another run) |
-| `paper/report.js`, `paper/slides.js` | Generators (docx, pptxgenjs) → `paper/out/Technical-Report.docx`, `Presentation.pptx`. `report.js` prints the prose word count (brief: ≤ 5000). Prose markup: `**bold**`, `*italic*`, `` `code` ``, `{refkey}` citations from `REFS` |
-| `paper/apply_theme.js`, `paper/render.ps1` | Writes the deck's theme colours after pptxgenjs; exports .docx/.pptx to PDF via Microsoft Office COM |
-| `paper/out/` | The generated report and deck (.docx/.pptx + .pdf), committed. `paper/node_modules/` is git-ignored |
+| `paper/facts.js` | The single source of the deck's numbers: reads `results/<FULL_RUN>`, `results/<SWEEP_RUN>` and `analysis.json` (run IDs at the top; fails if `analysis.json` is from another run) |
+| `paper/report.tex`, `paper/references.bib` | The technical report as a LaTeX article (libertinus, booktabs, TikZ architecture diagram, natbib numeric). Contains no typed results: numbers are `\V{key}` macros and table bodies are `\tabin{tab_*}` from `paper/generated/` |
+| `paper/tex_facts.py` | Reads `results/<FULL_RUN>`, `results/<SWEEP_RUN>` (run IDs at the top) and `analysis.json`; writes `paper/generated/numbers.tex` (+ `facts.txt`, the same values readable), `generated/tab_*.tex` and the vector figures `paper/figures/*.pdf`. Add a number with `put("key", value)` |
+| `paper/build.ps1` | `pwsh paper/build.ps1 [-Facts]`: compiles `report.tex` with Tectonic (PATH, else `~\tools\tectonic\tectonic.exe`) into `paper/build/` (git-ignored) and copies the PDF to `paper/out/Technical-Report.pdf`; warns on overfull boxes and undefined references. `-Facts` runs `tex_facts.py` first |
+| `paper/count_words.py` | Prints the prose word count of `report.tex` (brief: ≤ 5000; floats, captions, displayed equations and references excluded) |
+| `paper/slides.js` | Generator (pptxgenjs) → `paper/out/Presentation.pptx`, the static fallback deck; numbers from `facts.js` |
+| `paper/apply_theme.js`, `paper/render.ps1` | Writes the deck's theme colours after pptxgenjs; exports the .pptx to PDF via Microsoft Office COM |
+| `paper/out/` | The compiled report (`Technical-Report.pdf`) and the fallback deck (.pptx + .pdf), committed. `paper/node_modules/` and `paper/build/` are git-ignored |
 | `docs/` | Course PDFs, local only (git-ignored: the repo is public and the assignment list names other students): `Proiecte_DL.pdf` (brief 4.6), `teme-IS-2026-2027.pdf` (assignment) |
 | branch `explorer-prototype` | History only: the 14 design rounds that led to the talk, in `prototypes/explorer-ui/` (`HANDOFF.md` lists them). Not on `main` |
 | `data/`, `results/` | Created at runtime. `data/` and `results/*/models/` are git-ignored. Smoke runs are ignored too |

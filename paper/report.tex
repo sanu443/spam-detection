@@ -1,0 +1,843 @@
+% Technical report, Deep Learning project 4.6. Build: pwsh paper/build.ps1  (Tectonic; see build.ps1)
+% Every number comes from generated/numbers.tex and generated/tab_*.tex, written by paper/tex_facts.py.
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[a4paper,margin=2.5cm]{geometry}
+\usepackage{amsmath}
+\usepackage{libertinus}
+\usepackage[protrusion=true]{microtype}
+
+\usepackage{booktabs,tabularx,array}
+\usepackage{graphicx}
+\usepackage[font=small,labelfont=bf,labelsep=period,skip=6pt]{caption}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage[section]{placeins}
+\usepackage{float}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage[hyphens]{url}
+\usepackage[colorlinks=true,linkcolor=accent,citecolor=accent,urlcolor=accent,
+  pdftitle={Robustness of a Hybrid CNN-LSTM SMS Spam Filter to Deliberate Misspellings},
+  pdfsubject={Deep Learning, project 4.6}]{hyperref}
+\usepackage[capitalise,noabbrev]{cleveref}
+
+\definecolor{accent}{HTML}{1F3A5F}
+\definecolor{nb}{HTML}{0072B2}
+\definecolor{word}{HTML}{D55E00}
+\definecolor{bpe}{HTML}{009E73}
+\newcommand{\code}[1]{\mbox{\texttt{#1}}}
+\newcommand{\RQ}[1]{\textbf{RQ#1}}
+\DeclareMathOperator{\relu}{ReLU}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\vect}[1]{\symbf{#1}}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\setlength{\emergencystretch}{2em}
+\renewcommand{\arraystretch}{1.08}
+\frenchspacing
+\input{generated/numbers}
+\makeatletter\newcommand{\tabin}[1]{\@@input generated/#1.tex }\makeatother
+
+\title{\textbf{Robustness of a Hybrid CNN-LSTM SMS Spam Filter\\ to Deliberate Misspellings}\\[0.4em]
+  \large Word versus sub-word tokenization, and a Naive Bayes baseline}
+\author{Teișanu F. Mihai\\[0.2em]
+  \normalsize Deep Learning, project 4.6 ``Spam Detection in SMS Messages'' \quad Instructor: Costin Bădică}
+\date{\normalsize December 2026\\[0.6em]
+  \small Code and results: \url{https://github.com/sanu443/spam-detection}\\
+  Notebook: \href{https://colab.research.google.com/github/sanu443/spam-detection/blob/main/notebooks/reproduce.ipynb}{\nolinkurl{notebooks/reproduce.ipynb}, open in Google Colab}}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\noindent
+SMS spam filters face senders who misspell words on purpose (``FR33'', ``f.r.e.e'') so that the words a filter has
+learned no longer match. We port a Keras SMS-spam tutorial to PyTorch as a hybrid CNN-LSTM and add three
+extensions: a seeded suite of five obfuscation attacks, byte-pair-encoding (BPE) sub-word tokenization, and a
+TF-IDF Naive Bayes baseline. On a deduplicated, stratified split of the UCI SMS Spam Collection
+(\V{data.unique} unique messages, three seeds), Naive Bayes reaches a spam F1 of \V{nb.f1} and trains in
+\V{nb.train}\,s. The word-level and BPE networks reach \V{word.f1} and \V{bpe.f1} and take \V{word.speedup} to
+\V{bpe.speedup} times longer to train, although early stopping ends every training within \V{epochs.ran.max}
+epochs. With half of the words obfuscated, Naive Bayes keeps an F1 of \V{nb.rob50.f1}, while the word and BPE
+networks fall to \V{word.rob50.f1} and \V{bpe.rob50.f1}. Sub-word tokens do preserve recall
+(\V{bpe.rob50.recall.pct} of attacked spam is still caught), but the BPE network also flags attacked legitimate
+messages, and its precision drops to \V{bpe.rob50.precision.two}. Training on one obfuscated copy of the data
+repairs most of the damage: the augmented BPE network is the best neural model, with F1 \V{bpeaug.f1} on clean
+text and \V{bpeaug.rob50.f1} under attack. It equals the baseline on clean text and under weak attacks, but falls behind it under strong ones. Network size, from \V{small.paramsM}\,M to \V{large.paramsM}\,M parameters, matters less than the random
+seed. Every number is generated from the stored results of a run that a public notebook reproduces.
+\end{abstract}
+
+% =====================================================================================================
+\section{Introduction}\label{sec:intro}
+
+Unsolicited SMS messages (advertising, premium-rate subscriptions, prize scams and phishing links) reach users
+on a channel that they read almost immediately and trust more than e-mail. The task of this project, set by the
+course brief~\cite{brief}, is to classify each SMS as \emph{spam} or \emph{ham} (legitimate). The two possible
+errors have different costs. A false negative exposes the user to fraud. A false positive hides a genuine
+message from a friend, a bank or a doctor, which users tolerate even less. A useful filter therefore needs both
+high precision and high recall on the spam class, not only high accuracy.
+
+SMS text makes the task difficult in four ways. Messages are short: half of the ham messages in our data have
+\V{data.ham.median} words or fewer. The language is informal (``u'', ``2day'', ``txt''). The classes are
+imbalanced, with roughly one message in eight being spam. Finally, the setting is adversarial. Spammers know
+that filters rely on words such as ``free'', ``prize'' and ``claim'', and they disguise them with swapped
+characters, look-alike digits (``leetspeak''), inserted separators, dropped vowels or visually identical
+characters from other alphabets. Small perturbations of this kind reliably mislead neural text
+classifiers~\cite{deepwordbug,pruthi}, including perturbations based on look-alike characters~\cite{eger}.
+
+Deep learning suits the problem because it learns its features from data. A convolutional network over word
+embeddings detects local phrase patterns, much like learned $n$-grams~\cite{kim}. A long short-term memory
+(LSTM) network reads a sequence in order and retains a memory of what came before~\cite{lstm}. The hybrid
+C-LSTM stacks the two, so that convolution extracts phrase features and the LSTM composes them into a
+representation of the whole message~\cite{clstm}; this is the architecture that the brief recommends. Sub-word
+tokenization with byte-pair encoding (BPE) represents rare and unseen words as sequences of known
+pieces~\cite{bpe}, which suggests that it might also absorb slang and obfuscated spellings. Naive Bayes over
+word counts is the classical and very fast spam baseline~\cite{mccallum}, and the authors of the dataset report
+results for several such methods~\cite{almeida}.
+
+The project addresses three research questions, one for each extension required by the brief:
+\begin{description}[leftmargin=3.2em,labelwidth=2.7em,labelsep=0.5em,itemsep=1pt,topsep=3pt]
+  \item[\RQ{1}] How does the hybrid CNN-LSTM compare with Naive Bayes in accuracy and in training time?
+  \item[\RQ{2}] Does sub-word (BPE) tokenization make the CNN-LSTM more robust to deliberate misspellings than
+    word tokenization?
+  \item[\RQ{3}] Does training on obfuscated messages (data augmentation) restore robustness?
+\end{description}
+
+Our contributions are a PyTorch implementation of the hybrid CNN-LSTM with configurable size; a deterministic
+BPE tokenizer fitted on the training split only; a seeded obfuscation suite with five attack types and a
+robustness protocol over six strengths; a TF-IDF Naive Bayes baseline timed in the same way as the networks;
+a multi-seed evaluation with an analysis of \emph{why} each model fails; and interactive front ends for
+demonstration. \Cref{sec:method} describes the method, \cref{sec:software} the software, \cref{sec:data} the
+dataset and \cref{sec:experiments} the experiments. \Cref{sec:conclusion} concludes.
+
+% =====================================================================================================
+\section{Deep Learning Methodology}\label{sec:method}
+
+\subsection{Problem formulation}
+Each message $x$ is mapped to a spam probability $p = P(\text{spam}\mid x) \in [0,1]$, and the predicted label
+is spam when $p \ge 0.5$. Spam is the positive class ($y = 1$) for every metric.
+
+\subsection{Hybrid CNN-LSTM architecture}\label{sec:arch}
+
+\begin{figure}[!htb]
+  \centering
+  \begin{tikzpicture}[
+      font=\footnotesize,
+      box/.style={draw=accent, rounded corners=2pt, line width=0.5pt, minimum height=1.05cm, text width=1.5cm,
+                  align=center, inner sep=2pt, fill=#1},
+      box/.default={accent!6},
+      dim/.style={font=\scriptsize, text=black!65},
+      >={Stealth[length=1.6mm]}, node distance=0.3cm]
+    \node[box=white, draw=black!45] (in)  {Token ids};
+    \node[box, right=of in]   (emb)  {Embedding};
+    \node[box=word!14, right=of emb]  (conv) {Conv1D\\+ ReLU};
+    \node[box=word!14, right=of conv] (pool) {MaxPool};
+    \node[box=bpe!14, right=of pool] (lstm) {LSTM};
+    \node[box, right=of lstm] (drop) {Dropout};
+    \node[box=nb!14, right=of drop] (out)  {Linear\\+ sigmoid};
+    \node[right=0.36cm of out, inner sep=0pt] (p) {$p$};
+    \foreach \a/\b in {in/emb, emb/conv, conv/pool, pool/lstm, lstm/drop, drop/out, out/p} \draw[->] (\a) -- (\b);
+    \node[dim, below=2pt of in]   {$T = \V{word.maxlen}$};
+    \node[dim, below=2pt of emb]  {$\V{word.maxlen} \times 128$};
+    \node[dim, below=2pt of conv] {$\V{word.maxlen} \times 64$};
+    \node[dim, below=2pt of pool] {$17 \times 64$};
+    \node[dim, below=2pt of lstm] {$64$};
+    \node[dim, below=2pt of drop] {$64$};
+    \node[dim, below=2pt of out]  {$1$};
+    \node[dim, above=2pt of emb]  {$5{,}000 \times 128$};
+    \node[dim, above=2pt of conv] {64 filters, $k = 5$};
+    \node[dim, above=2pt of pool] {size 2};
+    \node[dim, above=2pt of lstm] {last state $\vect{h}_{T'}$};
+    \node[dim, above=2pt of drop] {rate 0.4};
+    \node[dim, above=2pt of out]  {$\sigma(z)$};
+  \end{tikzpicture}
+  \caption{The hybrid CNN-LSTM (word-level variant). The setting of each layer is shown above it and the shape of
+    its output, for one message, below it. Convolution and pooling extract local phrase features; the LSTM
+    composes them in order into one vector.}
+  \label{fig:arch}
+\end{figure}
+
+\Cref{fig:arch} shows the network. A message is tokenized into a sequence of $T$ integer ids
+(\cref{sec:tok}). An \emph{embedding} layer replaces each id by a trainable vector $\vect{e}_t \in \R^{128}$.
+A one-dimensional \emph{convolution} with $K = 64$ filters of width $k = 5$ then slides along the sequence, so
+that filter $j$ responds at position $t$ with
+\begin{equation}\label{eq:conv}
+  c_{t,j} = \relu\Bigl(b_j + \sum_{i=-2}^{2} \vect{w}_{j,i}^{\top}\, \vect{e}_{t+i}\Bigr),
+  \qquad \relu(a) = \max(0, a),
+\end{equation}
+where $\vect{w}_{j,i} \in \R^{128}$ and $b_j$ are the weights and bias of the filter and positions outside the
+message count as zero (``same'' padding). Each filter is thus a learned detector over a window of five tokens,
+such as ``won a free prize call''. \emph{Max-pooling} of size~2 keeps the stronger response of each pair of
+neighbouring positions and halves the sequence to $T' = \lceil T/2 \rceil$ vectors
+$\vect{x}_1, \dots, \vect{x}_{T'} \in \R^{64}$. An \emph{LSTM}~\cite{lstm} with 64 units reads them in order,
+updating a cell state $\vect{c}_t$ and a hidden state $\vect{h}_t$:
+\begin{equation}\label{eq:lstm}
+\begin{aligned}
+  \vect{i}_t &= \sigma(\vect{W}_i \vect{x}_t + \vect{U}_i \vect{h}_{t-1} + \vect{b}_i), &
+  \vect{f}_t &= \sigma(\vect{W}_f \vect{x}_t + \vect{U}_f \vect{h}_{t-1} + \vect{b}_f), \\
+  \vect{o}_t &= \sigma(\vect{W}_o \vect{x}_t + \vect{U}_o \vect{h}_{t-1} + \vect{b}_o), &
+  \tilde{\vect{c}}_t &= \tanh(\vect{W}_c \vect{x}_t + \vect{U}_c \vect{h}_{t-1} + \vect{b}_c), \\
+  \vect{c}_t &= \vect{f}_t \odot \vect{c}_{t-1} + \vect{i}_t \odot \tilde{\vect{c}}_t, &
+  \vect{h}_t &= \vect{o}_t \odot \tanh(\vect{c}_t).
+\end{aligned}
+\end{equation}
+The input gate $\vect{i}_t$, forget gate $\vect{f}_t$ and output gate $\vect{o}_t$ take values in $(0,1)$ and
+decide how much of the candidate $\tilde{\vect{c}}_t$ is written, how much of the old cell state is kept and how
+much is exposed; $\sigma$ is the logistic function and $\odot$ the element-wise product. The final hidden state
+$\vect{h}_{T'}$ summarizes the message. After dropout (\cref{sec:training}), a linear layer produces one
+logit and the output is
+\begin{equation}\label{eq:out}
+  z = \vect{v}^{\top} \vect{h}_{T'} + b, \qquad p = \sigma(z) = \frac{1}{1 + e^{-z}} .
+\end{equation}
+\Cref{tab:layers} lists the layers. The word-level variant has \V{word.params} trainable parameters,
+\V{emb.share} of them in the embedding table. The BPE variant has \V{bpe.params} because its vocabulary is
+smaller.
+
+\begin{table}[!htb]
+  \centering\small
+  \caption{Layers of the word-level CNN-LSTM for one message of $T = \V{word.maxlen}$ tokens.}
+  \label{tab:layers}
+  \begin{tabular}{@{}llcr@{}}
+    \toprule
+    Layer & Setting & Output shape & Parameters \\
+    \midrule
+    Input & token ids, pre-padded to \V{word.maxlen} & \V{word.maxlen} & -- \\
+    Embedding & $5{,}000 \times 128$, id 0 is padding & $\V{word.maxlen} \times 128$ & 640{,}000 \\
+    Conv1D + ReLU & 64 filters, width 5, same padding & $\V{word.maxlen} \times 64$ & 41{,}024 \\
+    MaxPool1D & size 2 & $17 \times 64$ & -- \\
+    LSTM & 64 units, last hidden state & 64 & 33{,}280 \\
+    Dropout & rate 0.4 & 64 & -- \\
+    Linear + sigmoid & one output & 1 & 65 \\
+    \midrule
+    Total & & & \V{word.params} \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\subsection{Tokenization: words and sub-words}\label{sec:tok}
+
+\paragraph{Word tokenizer.} Text is lower-cased and split into runs of letters, digits and underscores. The
+4{,}998 most frequent training words receive ids; id~0 (padding) and id~1 (unknown) complete the vocabulary of
+5{,}000, and every other word maps to the unknown id. The sequence length $T$ is the 95th percentile of the
+training-message lengths (\V{word.maxlen} tokens). Shorter messages are padded at the front, and longer ones are
+truncated after their first $T$ tokens.
+
+\paragraph{BPE tokenizer.} Text is NFKC-normalized, lower-cased and pre-split on whitespace and punctuation.
+Starting from single characters, the tokenizer repeatedly merges the most frequent adjacent pair of symbols in
+the training split~\cite{bpe} until the vocabulary holds 4{,}000 tokens (minimum pair frequency~2). Pieces
+inside a word carry the prefix \code{\#\#}, so that ``fr33'' becomes \code{fr~\#\#33}. Any word can therefore be
+spelled from known pieces, down to single characters, and almost nothing maps to the unknown id. The sequence
+length is again the 95th percentile, \V{bpe.maxlen} tokens. Both tokenizers are fitted on the training split
+only.
+
+\subsection{Training}\label{sec:training}
+
+\paragraph{Loss.} The parameters $\theta$ are fitted by minimizing a class-weighted binary cross-entropy over a
+mini-batch $B$ of messages,
+\begin{equation}\label{eq:loss}
+  \mathcal{L}_B(\theta) = -\frac{1}{|B|} \sum_{n \in B}
+    \Bigl[\, w\, y_n \log p_n + (1 - y_n) \log (1 - p_n) \Bigr],
+  \qquad w = \frac{N_{\text{ham}}}{N_{\text{spam}}} = \frac{\V{data.train.ham}}{\V{data.train.spam}} \approx \V{posweight},
+\end{equation}
+where $y_n$ is the label and $p_n$ the output of \cref{eq:out}. The weight $w$ makes a missed spam message cost
+about seven times as much as a false alarm. Without it, a network could reach \V{hamshare} accuracy by always
+answering ``ham''.
+
+\paragraph{Algorithm.} Training is mini-batch stochastic gradient descent. The training split is shuffled and
+cut into batches of 32 messages; for each batch, the forward pass computes \cref{eq:loss} and
+\emph{backpropagation}~\cite{backprop} computes its gradient $\vect{g}_t = \nabla_\theta \mathcal{L}_B$ by
+applying the chain rule from the output back to the embeddings. Inside the LSTM the same weights are used at
+every step, so the gradient is accumulated over the $T'$ unrolled steps (backpropagation through
+time~\cite{bptt}); the additive cell update in \cref{eq:lstm} is what keeps this gradient from vanishing. The
+parameters are then updated with Adam~\cite{adam}, which keeps running averages of the gradient and of its
+square and scales the step of each parameter individually:
+\begin{equation}\label{eq:adam}
+\begin{gathered}
+  \vect{m}_t = \beta_1 \vect{m}_{t-1} + (1 - \beta_1)\, \vect{g}_t, \qquad
+  \vect{v}_t = \beta_2 \vect{v}_{t-1} + (1 - \beta_2)\, \vect{g}_t^{2}, \\
+  \theta_t = \theta_{t-1} - \eta\, \frac{\hat{\vect{m}}_t}{\sqrt{\hat{\vect{v}}_t} + \epsilon},
+  \qquad \hat{\vect{m}}_t = \frac{\vect{m}_t}{1 - \beta_1^{t}}, \quad
+  \hat{\vect{v}}_t = \frac{\vect{v}_t}{1 - \beta_2^{t}} .
+\end{gathered}
+\end{equation}
+Here $t$ counts updates, the square and the division are element-wise, and the hatted terms correct the bias of
+averages that start at zero. We use the learning rate $\eta = 10^{-3}$ and the default $\beta_1 = 0.9$,
+$\beta_2 = 0.999$ and $\epsilon = 10^{-8}$. \emph{Dropout}~\cite{dropout} regularizes the model: during
+training each component of $\vect{h}_{T'}$ is set to zero with probability 0.4 and the rest are rescaled, so
+that the output layer cannot rely on any single feature. Dropout is switched off for validation and testing.
+
+\paragraph{Epochs and early stopping.} An \emph{epoch} is one pass over the whole training split, that is,
+$\lceil \V{data.train.messages} / 32 \rceil = \V{updates}$ parameter updates. A network of this size fits a few
+thousand short messages quickly and then begins to memorize them, so the number of epochs has to be controlled.
+We allow at most 20 epochs and apply \emph{early stopping}~\cite{earlystopping}: after every epoch the loss of
+\cref{eq:loss} is computed on the validation split, training stops when it has not improved for three
+consecutive epochs (the patience), and the weights of the epoch with the lowest validation loss are restored.
+\Cref{sec:dynamics} reports how many epochs each run actually took.
+
+\paragraph{Training, validation and test data.} The three splits have distinct roles~\cite{goodfellow}. Only
+the \emph{training} split produces gradients, and it also determines the tokenizer vocabularies and the
+sequence length. The \emph{validation} split never updates a weight, but it selects the stopping epoch; because
+the retained model is the one that happens to do best on it, validation scores are slightly optimistic and we do
+not report them as results. The \emph{test} split is used once, after training has finished: the stopping epoch
+never depends on it and the decision threshold is fixed at 0.5 instead of being tuned. It is therefore the only
+split that estimates performance on unseen messages.
+
+\subsection{Naive Bayes baseline}\label{sec:nb}
+The baseline represents a message by the TF-IDF weights $x_i$ of its word unigrams and bigrams (sublinear term
+frequency; tokens of at least two word characters) and applies multinomial Naive Bayes~\cite{mccallum,sklearn}.
+It assumes that terms are independent given the class $c$ and predicts
+\begin{equation}\label{eq:nb}
+  \hat{y} = \arg\max_{c}\; \Bigl[\log \pi_c + \sum_{i} x_i \log \theta_{c,i}\Bigr],
+  \qquad \theta_{c,i} = \frac{N_{c,i} + \alpha}{N_c + \alpha\, |V|},
+\end{equation}
+where $\pi_c$ is the share of class $c$ in the training split, $N_{c,i}$ the total weight of term $i$ in class
+$c$, $N_c = \sum_i N_{c,i}$, $|V|$ the number of terms and $\alpha = 0.1$ the smoothing constant. Training is a
+single counting pass with no iterations, and word order is ignored beyond the bigrams.
+
+\subsection{Obfuscation attacks and augmentation}\label{sec:obf}
+The obfuscation function imitates the disguises used by spammers (\cref{tab:obf}). Its \emph{strength}
+$s \in [0,1]$ is the fraction of alphabetic words of two or more letters that are perturbed; numbers,
+punctuation and spacing are never changed. Each selected word receives one attack type drawn at random, and
+the result depends only on the text, the types, the strength and a seed. The test set is obfuscated once for
+each $s \in \{\V{cfg.strengths}\}$ with the five types mixed. The attack is applied to \emph{every} test
+message, ham as well as spam, because a robust filter must still catch disguised spam and must also stay silent
+on legitimate messages that merely look unusual. For \RQ{3}, each model is additionally trained on the training
+split plus one obfuscated copy of it at $s = 0.3$, generated with seeds different from those of the test
+attacks. The validation and test splits are not augmented.
+
+\begin{table}[!htb]
+  \centering\small
+  \caption{The five obfuscation types, each applied alone at $s = 1$ to ``You have won a FREE prize'' by the
+    project's obfuscation function. In the last row the underlined letters are Cyrillic.}
+  \label{tab:obf}
+  \begin{tabular}{@{}lll@{}}
+    \toprule
+    Type & Change & Result \\
+    \midrule
+    \tabin{tab_obf}
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\subsection{Evaluation protocol}\label{sec:eval}
+With TP, FP, FN and TN denoting the true and false positives and negatives on the test split, we report
+\begin{equation}\label{eq:metrics}
+  \text{precision} = \frac{\text{TP}}{\text{TP} + \text{FP}}, \qquad
+  \text{recall} = \frac{\text{TP}}{\text{TP} + \text{FN}}, \qquad
+  \text{F1} = \frac{2 \cdot \text{precision} \cdot \text{recall}}{\text{precision} + \text{recall}},
+\end{equation}
+together with accuracy, the threshold-free areas under the ROC and precision--recall curves, and the confusion
+counts. Each variant is trained with seeds 0, 1 and 2, which control weight initialization, batch order and
+augmentation, whereas the data split uses its own fixed seed. Results are given as the mean and the sample
+standard deviation over the three seeds. \emph{Training time} is the wall-clock time of fitting, including
+tokenizer fitting and validation passes. \emph{Inference time} is one prediction call over the whole test
+split, after a warm-up call, divided by the number of messages.
+
+% =====================================================================================================
+\section{Software Design and Implementation}\label{sec:software}
+
+\subsection{Architecture}
+The software is a single Python package, \code{spamdet}, with thin front ends that only parse input and
+display output. One function, \code{run\_experiment(config, dataset)}, performs the whole experiment: it splits
+the data, obfuscates the test set, trains and evaluates every variant with every seed, aggregates the seeds and
+writes a JSON \emph{results record}. The record holds the resolved configuration, the software and hardware
+environment, dataset statistics, per-seed and aggregated metrics, per-epoch training histories, curves,
+timings and robustness results. Every consumer (the report generator, the notebook and the interactive front
+ends) reads this record, so each table and figure can be traced to the run that produced it.
+\Cref{tab:modules} lists the modules.
+
+\begin{table}[!htb]
+  \centering\small
+  \caption{Modules of the \code{spamdet} package and their main functions.}
+  \label{tab:modules}
+  \begin{tabularx}{\linewidth}{@{}lY@{}}
+    \toprule
+    Module & Responsibility \\
+    \midrule
+    \code{config} & Declarative TOML experiment files with documented defaults (\code{load\_config}) \\
+    \code{data} & Loading and validation, de-duplication, stratified split, statistics, download
+      (\code{load\_dataset}, \code{split\_dataset}) \\
+    \code{tokenizers} & \code{WordTokenizer} and \code{BpeTokenizer}; the deterministic merge learner
+      \code{train\_bpe\_merges} \\
+    \code{cnn\_lstm} & The network \code{CnnLstmNet} and its classifier: weighted loss, Adam, early stopping,
+      save and load \\
+    \code{classifiers} & The common \code{Classifier} interface (\code{fit}, \code{predict\_proba},
+      \code{tokens}, \code{save}) and \code{NaiveBayesClassifier} \\
+    \code{obfuscation} & The seeded, pure function \code{obfuscate(text, types, strength, seed)} \\
+    \code{evaluation} & Threshold metrics, areas under curves, confusion matrix, seed aggregation \\
+    \code{runner} & \code{run\_experiment}: the experiment loop, augmentation, timing, results record \\
+    \code{reporting} & Tables (Markdown, CSV, \LaTeX) and figures from a results record \\
+    \code{cli}, \code{dashboard}, \code{explorer} & Command line, Streamlit dashboard and web presentation \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+The external libraries are PyTorch \V{env.torch} with CUDA \V{env.cuda}~\cite{pytorch} for the networks,
+scikit-learn \V{env.scikit-learn}~\cite{sklearn} for TF-IDF, Naive Bayes and the metrics, the Hugging Face
+\code{tokenizers} library \V{env.tokenizers}~\cite{hftok} for applying BPE merges, and NumPy, pandas, matplotlib and
+Streamlit~\V{env.streamlit}. The \code{uv} tool pins every version in a lock file.
+
+\subsection{Starting point and original contributions}\label{sec:start}
+The brief names a TensorFlow/Keras tutorial as the initial codebase~\cite{tutorial}. Its page could no longer
+be reached when this report was written, so we describe only what the project retained from it: the task, the
+dataset and the classic Keras text pipeline, namely word-level tokenization with a capped vocabulary and an
+out-of-vocabulary token, padded sequences, an embedding layer and a sigmoid output trained with binary
+cross-entropy. Everything else is original work. First, the pipeline was \emph{ported to PyTorch}, because
+TensorFlow no longer supports GPUs on native Windows, whereas the same PyTorch code runs on the author's
+laptop GPU, in Google Colab and on a CPU. Second, the \emph{hybrid CNN-LSTM} recommended by the brief was
+implemented with every size exposed as a configuration value, a class-weighted loss and early stopping that
+restores the best weights. Third, the evaluation was made rigorous: de-duplication before splitting, three
+seeds per model, a stored results record, generated tables and figures, and an automated test suite that runs
+the whole pipeline on a small checked-in sample.
+
+\subsection{Integration of the extensions}\label{sec:integration}
+Each extension required by the brief occupies one module behind an existing interface, so the experiment loop
+did not change when it was added.
+
+\paragraph{Extension 1: obfuscation robustness.} \code{obfuscation.obfuscate} is a pure function. The runner
+calls it once per strength on the test texts and scores every trained model on each copy; a variant with an
+\code{augment} entry in its configuration is trained on the enlarged training split. The script
+\code{paper/analysis.py} reloads the saved models to measure each attack type separately.
+
+\paragraph{Extension 2: sub-word tokenization.} Both tokenizers implement the same four methods
+(\code{fit}, \code{encode}, \code{split}, \code{to\_dict}), and a variant selects one by name. We wrote the
+BPE merge learner ourselves, because the library trainer breaks frequency ties in an arbitrary order, which
+would make results depend on more than the seed; the learned merges are then applied by the library's BPE
+model.
+
+\paragraph{Extension 3: Naive Bayes comparison.} \code{NaiveBayesClassifier} implements the same
+\code{Classifier} interface as the network, so the runner trains, times and scores it with exactly the same
+code path.
+
+\subsection{Reproducibility and front ends}\label{sec:repro}
+Every random source (Python, NumPy, PyTorch, the data split, obfuscation and augmentation) takes a seed from
+the configuration, and cuDNN runs in deterministic mode. A repeated CPU run gives identical metrics, which the
+test suite verifies. The public repository~\cite{repo} contains the code, the configurations, the results
+records with their tables and figures, and step-by-step reproduction instructions in its \code{README};
+\cref{app:repro} repeats the commands. The reproduction notebook, \code{notebooks/reproduce.ipynb}, runs
+locally or in Google Colab (the link is on the title page) and can either load the stored results or retrain
+everything.
+
+Two interactive front ends accompany the experiments. An interactive web presentation
+(\code{uv run spamdet explore}, with its pages in \code{spamdet/web/}) visualizes each algorithm of this report
+step by step on the outputs of the trained models. A Streamlit dashboard (\code{uv run spamdet dashboard})
+scores a typed message with every model side by side, shows how the two tokenizers split it, applies an
+obfuscation of chosen strength, and displays the tables and figures of the latest run.
+
+% =====================================================================================================
+\section{Dataset}\label{sec:data}
+
+The experiments use the SMS Spam Collection~\cite{almeida,uci}, which the brief designates and which is also
+distributed on Kaggle~\cite{kaggle}. It contains \V{data.raw} English SMS messages labelled ham or spam and is
+released under the CC~BY~4.0 licence. The collection contains repeated messages, mostly copies of the same
+spam campaign. If they were kept, a model could be tested on exact copies of its training messages. We
+therefore removed duplicates before splitting, treating two messages as equal when they match after
+lower-casing and collapsing whitespace. This removed \V{data.dups} messages and left \V{data.unique}, of which
+\V{data.spam} (\V{data.spamshare}) are spam. The remaining messages were split 70/10/20 into training,
+validation and test sets, stratified by label (\cref{tab:splits}). \Cref{fig:dataset} shows the class balance
+and the length distributions. Spam messages are longer and more uniform in length than ham, with a median of
+\V{data.spam.median} words against \V{data.ham.median}. The training split contains \V{data.vocab} distinct
+words.
+
+\begin{table}[!htb]
+  \centering\small
+  \caption{Data splits after de-duplication, and the role of each split.}
+  \label{tab:splits}
+  \begin{tabular}{@{}lrrrrl@{}}
+    \toprule
+    Split & Messages & Ham & Spam & Spam share & Used for \\
+    \midrule
+    \tabin{tab_splits}
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[!htb]
+  \centering
+  \includegraphics[width=\linewidth]{figures/dataset.pdf}
+  \caption{The dataset after de-duplication: (a) messages per split and class; (b) distribution of message
+    length within each class, for messages of up to 55 words (at most 1\% are longer).}
+  \label{fig:dataset}
+\end{figure}
+
+% =====================================================================================================
+\section{Experiments and Results}\label{sec:experiments}
+
+\subsection{Setup}
+All main results come from one run of \code{configs/full.toml} (run \code{\V{run.full}}): six variants, namely
+three models each with and without augmentation, three seeds each, and six obfuscation strengths. The run used
+a laptop with an NVIDIA \V{env.gpu} (4\,GB), Python~\V{env.python} and PyTorch~\V{env.torch}.
+\Cref{tab:hyper} in the appendix lists every hyperparameter. A separate run of \code{configs/sweep.toml}
+(\code{\V{run.sweep}}) varied the size of the word-level network.
+
+\subsection{Training dynamics}\label{sec:dynamics}
+
+\begin{figure}[!htb]
+  \centering
+  \includegraphics[width=\linewidth]{figures/learning.pdf}
+  \caption{Training and validation loss per epoch for the two plain networks, all three seeds. The training
+    loss keeps falling, while the validation loss reaches its minimum at epoch 2 or 3 (circled); early stopping
+    restores the weights of that epoch.}
+  \label{fig:learning}
+\end{figure}
+
+\begin{table}[!htb]
+  \centering\small
+  \caption{Epochs per training in the full run: the epoch kept by early stopping and the number of epochs run
+    (kept\,/\,run), for each seed, and the mean losses at the kept epoch. The training loss is averaged over the
+    epoch with dropout active, so it is not directly comparable with the validation loss.}
+  \label{tab:epochs}
+  \begin{tabular}{@{}lcccccc@{}}
+    \toprule
+    & Updates & \multicolumn{3}{c}{Epoch kept\,/\,epochs run} & \multicolumn{2}{c}{Loss at kept epoch} \\
+    \cmidrule(lr){3-5}\cmidrule(l){6-7}
+    Model & per epoch & Seed 0 & Seed 1 & Seed 2 & Training & Validation \\
+    \midrule
+    \tabin{tab_epochs}
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+None of the \V{epochs.trainings} network trainings came near the limit of 20 epochs
+(\cref{tab:epochs}). The validation loss reached its minimum between epoch \V{epochs.best.min} and epoch
+\V{epochs.best.max}, and with a patience of three every training stopped after \V{epochs.ran.min} to
+\V{epochs.ran.max} epochs. \Cref{fig:learning} shows the typical pattern. For the word model with seed~0, the
+training loss falls from \V{word.s0.train.first} in the first epoch to \V{word.s0.train.last} in the fifth,
+while the validation loss is lowest at epoch~\V{word.s0.best} (\V{word.s0.val.best}) and higher afterwards
+(\V{word.s0.val.last} at epoch~\V{word.s0.ran}): further passes only memorize the training messages. The
+augmented models see twice as many messages per epoch and need no more epochs; the augmented word model is
+kept after a single epoch for all three seeds. The cap of 20 epochs is thus never the binding constraint, and
+the cost of training is determined by early stopping.
+
+\subsection{Clean test set: accuracy and training time (RQ1)}\label{sec:clean}
+
+\begin{table}[!htb]
+  \centering\footnotesize
+  \setlength{\tabcolsep}{4.2pt}
+  \caption{Results on the clean test set (\V{data.test.messages} messages, \V{data.test.spam} spam); spam is the
+    positive class. Mean $\pm$ sample standard deviation over three seeds.}
+  \label{tab:clean}
+  \begin{tabular}{@{}lcccccc@{}}
+    \toprule
+    Model & Accuracy & Precision & Recall & F1 & ROC-AUC & PR-AUC \\
+    \midrule
+    \tabin{tab_clean}
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{table}[!htb]
+  \centering\small
+  \begin{minipage}[t]{0.58\linewidth}
+    \centering
+    \caption{Training time and inference time per message (mean $\pm$ standard deviation over three seeds).}
+    \label{tab:time}
+    \setlength{\tabcolsep}{3pt}\footnotesize
+    \begin{tabular}{@{}lrccc@{}}
+      \toprule
+      & Training & Training & Ratio & Inference \\
+      Model & messages & time (s) & to NB & (ms) \\
+      \midrule
+      \tabin{tab_time}
+      \bottomrule
+    \end{tabular}
+  \end{minipage}\hfill
+  \begin{minipage}[t]{0.40\linewidth}
+    \centering
+    \caption{False alarms (FP) and missed spam (FN) on the test set, for seeds 0, 1 and 2.}
+    \label{tab:errors}
+    \setlength{\tabcolsep}{2.7pt}\footnotesize
+    \begin{tabular}{@{}lrrrrrr@{}}
+      \toprule
+      & \multicolumn{3}{c}{FP} & \multicolumn{3}{c}{FN} \\
+      \cmidrule(lr){2-4}\cmidrule(l){5-7}
+      Model & 0 & 1 & 2 & 0 & 1 & 2 \\
+      \midrule
+      \tabin{tab_errors}
+      \bottomrule
+    \end{tabular}
+  \end{minipage}
+\end{table}
+
+\Cref{tab:clean} answers the accuracy half of \RQ{1}. Naive Bayes has the highest accuracy (\V{nb.accuracy})
+and by far the highest precision (\V{nb.precision}). The two plain CNN-LSTMs reach an F1 of about
+\V{word.f1.two} with a different balance: they catch more spam (recall \V{word.recall.two} and
+\V{bpe.recall.two}, against \V{nb.recall.two}) but raise many more false alarms. The threshold-free scores are
+almost equal (ROC-AUC between \V{word.roc_auc} and \V{bpe.roc_auc}), and the curves in \cref{fig:curves}
+overlap except at high recall. The models therefore \emph{rank} messages about equally well, and the gap lies
+in where the fixed threshold of 0.5 falls: the class weight of \V{posweight} in \cref{eq:loss} pushes the
+networks towards answering spam.
+
+The networks also vary from seed to seed. The word model raised \V{word.fp} false alarms with seeds 0, 1 and 2
+(\cref{tab:errors}), which explains the standard deviation of \V{word.f1.std} in its F1. Naive Bayes has no
+random component, so its deviation is zero; its 16 missed spam messages per run are the price of its caution.
+
+For the training-time half of \RQ{1} (\cref{tab:time}), Naive Bayes trains in \V{nb.train}\,s. The word-level
+network takes \V{word.speedup} times as long and the BPE network \V{bpe.speedup} times, although the networks
+run on a GPU and stop after five or six epochs. Augmentation doubles the training data and roughly doubles the
+training time of Naive Bayes. Inference stays far below a millisecond per message for every model, so the cost
+of prediction is irrelevant at SMS volumes.
+
+\begin{figure}[!htb]
+  \centering
+  \includegraphics[width=\linewidth]{figures/curves.pdf}
+  \caption{ROC and precision--recall curves on the clean test set (seed 0), with the area under each curve.
+    Both panels are zoomed to the region where the models differ.}
+  \label{fig:curves}
+\end{figure}
+
+\subsection{Robustness to obfuscation (RQ2)}\label{sec:robust}
+
+\begin{figure}[!htb]
+  \centering
+  \includegraphics[width=\linewidth]{figures/robustness.pdf}
+  \caption{Scores on obfuscated copies of the test set against the attack strength $s$ (mean over three seeds;
+    the band in (a) is $\pm$ one standard deviation). Solid lines are models trained on clean data, dashed lines
+    models trained with augmentation.}
+  \label{fig:robustness}
+\end{figure}
+
+\begin{table}[!htb]
+  \centering\small
+  \caption{Spam F1 at each obfuscation strength $s$ (fraction of words attacked), mean over three seeds.}
+  \label{tab:rob}
+  \begin{tabular}{@{}lcccccc@{}}
+    \toprule
+    Model & $s = 0$ & 0.1 & 0.2 & 0.3 & 0.5 & 0.75 \\
+    \midrule
+    \tabin{tab_rob}
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\Cref{fig:robustness} and \cref{tab:rob} show the central result. Naive Bayes is barely affected: its F1 falls
+from \V{nb.rob0.f1} to \V{nb.rob50.f1} when half of the words are obfuscated. The word-level CNN-LSTM declines
+steadily to \V{word.rob50.f1}. Contrary to the hypothesis behind \RQ{2}, the BPE network declines fastest, to
+\V{bpe.rob50.f1}. Separating precision from recall (\cref{tab:pr}) shows what happens. Under attack the BPE
+network still catches \V{bpe.rob50.recall.pct} of the spam, as much as Naive Bayes and more than the word model
+(\V{word.rob50.recall.pct}), so sub-words do preserve recall as hypothesized. Its precision, however, collapses
+to \V{bpe.rob50.precision.two}, because it labels a large part of the \emph{attacked ham} as spam. The network
+has learned that unusual character pieces indicate spam. This holds on clean data, where spam is full of codes,
+numbers and abbreviations, but it misleads once the attack makes ordinary messages look unusual too. \RQ{2}
+therefore has a split answer: sub-word tokenization preserves the ability to catch disguised spam, but without
+further measures it makes the filter flag disguised legitimate messages.
+
+\begin{table}[!htb]
+  \centering\small
+  \begin{minipage}[t]{0.50\linewidth}
+    \centering
+    \caption{Precision and recall on clean text and at strength 0.5 (mean over three seeds).}
+    \label{tab:pr}
+    \setlength{\tabcolsep}{3.5pt}\footnotesize
+    \begin{tabular}{@{}lcccc@{}}
+      \toprule
+      & \multicolumn{2}{c}{Precision} & \multicolumn{2}{c}{Recall} \\
+      \cmidrule(lr){2-3}\cmidrule(l){4-5}
+      Model & clean & 0.5 & clean & 0.5 \\
+      \midrule
+      \tabin{tab_pr}
+      \bottomrule
+    \end{tabular}
+  \end{minipage}\hfill
+  \begin{minipage}[t]{0.47\linewidth}
+    \centering
+    \caption{Effect of obfuscation at strength 0.5 on the network input, for the \V{test.spam} test spam
+      messages (clean $\rightarrow$ attacked).}
+    \label{tab:tokens}
+    \setlength{\tabcolsep}{3.5pt}\footnotesize
+    \begin{tabular}{@{}lccc@{}}
+      \toprule
+      Tokenizer & Mean tokens & Truncated & Unknown \\
+      \midrule
+      Word ($T = \V{word.maxlen}$) & \V{word.tok.clean.mean} $\rightarrow$ \V{word.tok.obfuscated.mean} &
+        \V{word.tok.clean.truncated} $\rightarrow$ \V{word.tok.obfuscated.truncated} &
+        \V{word.tok.clean.unknown} $\rightarrow$ \V{word.tok.obfuscated.unknown} \\
+      BPE ($T = \V{bpe.maxlen}$) & \V{bpe.tok.clean.mean} $\rightarrow$ \V{bpe.tok.obfuscated.mean} &
+        \V{bpe.tok.clean.truncated} $\rightarrow$ \V{bpe.tok.obfuscated.truncated} &
+        \V{bpe.tok.clean.unknown} $\rightarrow$ \V{bpe.tok.obfuscated.unknown} \\
+      \bottomrule
+    \end{tabular}
+  \end{minipage}
+\end{table}
+
+\begin{table}[!htb]
+  \centering\small
+  \caption{Spam F1 when a single attack type is applied at strength 0.5 (mean over three seeds).}
+  \label{tab:types}
+  \begin{tabular}{@{}lcccccc@{}}
+    \toprule
+    Model & Clean & Swap & Leet & Separator & Drop vowels & Homoglyph \\
+    \midrule
+    \tabin{tab_types}
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\Cref{tab:types} separates the attack types. Inserted separators (``f-r-e-e'') are the most damaging for both
+networks, with F1 falling to \V{word.type.separator} (word) and \V{bpe.type.separator} (BPE). Leetspeak hurts
+the BPE network far more than the word network (\V{bpe.type.leet} against \V{word.type.leet}): digits inside
+words produce pieces such as \code{\#\#33}, which resemble the numbers typical of spam. Dropped vowels hurt
+least. \Cref{tab:tokens} quantifies the mechanism. Obfuscation raises the share of unknown tokens seen by the
+word model from \V{word.tok.clean.unknown} to \V{word.tok.obfuscated.unknown}. It also nearly doubles the
+length of BPE sequences, so that \V{bpe.tok.obfuscated.truncated} of the attacked spam no longer fits into
+\V{bpe.maxlen} tokens and loses its end, which is often the call to action (``call 0906\dots'', ``txt STOP'').
+
+Naive Bayes survives for three reasons. First, its evidence in \cref{eq:nb} is a sum over independent terms,
+so destroying half of them leaves the other half intact. Second, \V{cues.share} of the test spam contains a
+long number or a currency sign, which the attack never changes and which are among the strongest spam
+features. Third, its tokenizer ignores single characters, so a word broken up by separators simply disappears
+instead of becoming a run of noise tokens. The sequential networks, in contrast, receive a damaged sequence
+that is longer than any they were trained on.
+
+\subsection{Training on obfuscated data (RQ3)}\label{sec:aug}
+Augmentation helps both networks (\cref{tab:clean,tab:rob}). The augmented BPE network becomes the best neural
+model. On clean data it equals Naive Bayes (F1 \V{bpeaug.f1}, with the smallest seed deviation of any network,
+\V{bpeaug.f1.std}), and with half of the words obfuscated it keeps \V{bpeaug.rob50.f1}, against
+\V{bpe.rob50.f1} without augmentation. The gain comes from precision, which rises from
+\V{bpe.rob50.precision.two} to \V{bpeaug.rob50.precision.two} at strength 0.5: having seen attacked ham during
+training, the network no longer treats every strange spelling as spam. The word model gains less
+(\V{word.rob50.f1} to \V{wordaug.rob50.f1}). Its recall recovers, but an obfuscated word that is outside the
+vocabulary is still mapped to the unknown id, and its precision under attack barely improves
+(\cref{tab:pr}). Naive Bayes hardly changes (\V{nbaug.rob50.f1}). Separators remain the hardest attack after
+augmentation (\cref{tab:types}). The answer to \RQ{3} is therefore positive, especially for the sub-word model,
+with one qualification. Up to $s = 0.2$ the augmented BPE network is level with Naive Bayes
+(\V{bpeaug.rob20.f1} against \V{nb.rob20.f1}), but from $s = 0.3$ upwards the baseline is clearly ahead:
+\V{nb.rob50.f1} against \V{bpeaug.rob50.f1} at $s = 0.5$, and \V{nb.rob75.f1} against \V{bpeaug.rob75.f1} at
+$s = 0.75$.
+
+\subsection{Network size}\label{sec:size}
+
+\begin{table}[!htb]
+  \centering\footnotesize
+  \setlength{\tabcolsep}{3.6pt}
+  \caption{Size sweep of the word-level CNN-LSTM on the clean test set (mean $\pm$ standard deviation over
+    three seeds). The columns Emb., Filt., $k$ and LSTM give the embedding dimension, the number and width of
+    the filters and the number of LSTM units.}
+  \label{tab:sweep}
+  \begin{tabular}{@{}lrrrrrrcccc@{}}
+    \toprule
+    Size & Emb. & Filt. & $k$ & LSTM & Dropout & Parameters & Epoch kept & F1 & Accuracy & Training (s) \\
+    \midrule
+    \tabin{tab_sweep}
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+As the brief encourages, a sweep compared three sizes of the word model (\cref{tab:sweep}). A five-fold
+increase in the number of parameters changes the mean F1 by at most \V{sweep.f1.range}, which is less than the
+seed-to-seed deviation of any single size. With \V{data.train.messages} training messages, capacity is not what
+limits the network. The small model learns more slowly, with its best epoch as late as epoch
+\V{epochs.sweep.best.max}, but ends at the same quality as the large one. The medium configuration is
+identical to the word-level model of the full run and reproduced its metrics exactly two days later; its larger
+deviation stems from the single weak seed seen in \cref{tab:errors}. Since the sweep was scored on the test
+split, we treat it as a sensitivity analysis and did not use it to select a model.
+
+\subsection{Error analysis}\label{sec:erroranalysis}
+
+\begin{table}[!htb]
+  \centering\small
+  \caption{Selected test messages with the spam probability assigned by each model (mean over three seeds).}
+  \label{tab:examples}
+  \begin{tabular}{@{}llcccc@{}}
+    \toprule
+    Message (beginning) & True & NB & Word & BPE & BPE + aug. \\
+    \midrule
+    \tabin{tab_examples}
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\Cref{tab:examples} shows typical errors. Some spam is missed by every model because it contains no spam
+vocabulary: the first message reads like ham except for a premium-rate number. Some spam is missed only by
+Naive Bayes, such as the ``LookAtMe!'' purchase notice, whose words are ordinary but whose structure the
+networks recognize. The false alarms of the word-level network are mostly very short, informal ham such as
+``Yes.. now only saw your message..''. With only a handful of tokens, a single unusual token can tip the
+prediction, and the strong class weight makes this more likely. In the whole test set, \V{missed.all} spam
+messages were missed by all three plain models.
+
+% =====================================================================================================
+\section{Conclusion}\label{sec:conclusion}
+
+\paragraph{Findings.} On clean SMS text, the hybrid CNN-LSTM does not outperform a TF-IDF Naive Bayes baseline
+(\RQ{1}). It ranks messages equally well but is less precise at the fixed threshold, takes \V{word.speedup} to
+\V{bpe.speedup} times longer to train and varies with the seed. Sub-word tokenization preserves recall under
+deliberate misspellings, but on its own it makes the filter flag disguised legitimate messages, so its F1
+falls fastest (\RQ{2}). Training on obfuscated copies corrects this (\RQ{3}): the augmented BPE network is the
+best neural model, equal to Naive Bayes on clean data and under weak attacks, and with an F1 of
+\V{bpeaug.rob50.f1} when half of the words are attacked, where Naive Bayes keeps \V{nb.rob50.f1}. The most robust model overall nevertheless remains the simplest one, whose independence
+assumption and reliance on number and currency cues that obfuscation leaves intact make it hard to mislead.
+
+\paragraph{Difficulties encountered.} The lack of GPU support for TensorFlow on Windows forced a port to
+PyTorch. The library BPE trainer was not deterministic, so we wrote our own merge learner. The results of the
+networks varied with the seed more than with the architecture, which made multi-seed reporting necessary. The
+tutorial named as the starting point became unavailable during the project.
+
+\paragraph{Limitations.} The study uses a single English dataset of about five thousand messages, collected
+more than a decade ago, and three seeds give only a coarse estimate of the variance. The attacks are synthetic
+and do not adapt to the model, unlike a real adversary. All models use a fixed threshold of 0.5; tuning it on
+the validation split would trade precision against recall differently and might narrow the gap to the
+baseline. Truncation at the 95th length percentile cuts long obfuscated messages, and GPU runs are reproducible
+only up to the remaining nondeterminism of cuDNN.
+
+\paragraph{Future work.} Normalizing text before tokenization, by mapping look-alike characters and removing
+inserted separators, would address the two strongest attacks directly. Character-level convolutions, or a
+longer sequence limit, would keep the call to action of a message. Adaptive adversarial training, threshold
+calibration and pre-trained sub-word models such as transformers are natural next steps, the last being
+outside the scope of the brief.
+
+\paragraph{Use of AI tools.} The implementation and a first draft of this report were prepared with the help
+of an AI coding assistant (Claude Code), directed by the author, who checked the code, the experiments and the
+text and takes responsibility for them.
+
+\FloatBarrier
+\bibliographystyle{unsrtnat}
+\bibliography{references}
+
+% =====================================================================================================
+\appendix
+\section{Hyperparameters and reproduction}\label{app:repro}
+
+\Cref{tab:commands} lists the commands that regenerate every result, table and figure of this report, and
+\cref{tab:hyper} gives the complete configuration of the full run. The common settings are a 70/10/20 split
+with split seed \V{cfg.splitseed}, model seeds \V{cfg.seeds}, obfuscation seed \V{cfg.obfseed} and a decision
+threshold of 0.5. Adam uses the default $\beta_1 = 0.9$, $\beta_2 = 0.999$, $\epsilon = 10^{-8}$ and no weight
+decay; the network weights use the default PyTorch initialization.
+
+\begin{table}[H]
+  \centering\small
+  \caption{Reproduction commands, run from the repository root with \code{uv} installed.}
+  \label{tab:commands}
+  \begin{tabular}{@{}ll@{}}
+    \toprule
+    Step & Command \\
+    \midrule
+    Install the environment & \code{uv sync} \\
+    Download the dataset & \code{uv run spamdet download} \\
+    Run the tests & \code{uv run pytest -q} \\
+    Full experiment, tables and figures & \code{uv run spamdet run configs/full.toml -{}-report} \\
+    Size sweep & \code{uv run spamdet run configs/sweep.toml -{}-report} \\
+    Error analysis (\cref{tab:types,tab:tokens}) & \code{uv run python paper/analysis.py results/full-<time>} \\
+    Web presentation & \code{uv run spamdet explore} \\
+    Dashboard & \code{uv run spamdet dashboard} \\
+    Notebook & \code{notebooks/reproduce.ipynb} (Colab link on the title page) \\
+    This report & \code{pwsh paper/build.ps1 -Facts} \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{table}[H]
+  \centering\footnotesize
+  \caption{Hyperparameters of every variant in the full run (identical for the three seeds). The sequence
+    length is the 95th percentile of the token counts in the (possibly augmented) training split.}
+  \label{tab:hyper}
+  \begin{tabularx}{\linewidth}{@{}l>{\raggedright\arraybackslash}p{3.1cm}Yl@{}}
+    \toprule
+    Variant & Tokenizer & Model and optimizer & Augmentation \\
+    \midrule
+    \tabin{tab_hyper}
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\end{document}
